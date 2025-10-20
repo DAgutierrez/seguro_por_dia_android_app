@@ -5,13 +5,20 @@ import android.os.Bundle
 import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
+    
+    private var vehicles: List<Vehicle> = emptyList()
+    private var selectedVehicle: Vehicle? = null
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,8 +31,30 @@ class MainActivity : AppCompatActivity() {
         
         setContentView(R.layout.activity_main)
         
+        Log.d("MainActivity", "onCreate: Setting up UI")
+        
+        // Inicializar cliente de Supabase primero
+        val client = SessionManager.getSupabaseClient()
+        Log.d("MainActivity", "Supabase client initialized")
+        
         setupNavigation()
         setupToolbar()
+        
+        // Ocultar todos los elementos inicialmente
+        findViewById<MaterialCardView>(R.id.btn_add_vehicle).visibility = View.GONE
+        findViewById<MaterialCardView>(R.id.vehicle_selection_card).visibility = View.GONE
+        findViewById<MaterialCardView>(R.id.btn_inspection).visibility = View.GONE
+        
+        loadVehicles()
+    }
+    
+    override fun onResume() {
+        super.onResume()
+        Log.d("MainActivity", "onResume: Reloading vehicles")
+        // Recargar vehículos cuando vuelve a esta actividad
+        if (SessionManager.isLoggedIn(this)) {
+            loadVehicles()
+        }
     }
     
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -76,13 +105,136 @@ class MainActivity : AppCompatActivity() {
         finish()
     }
     
+    private fun loadVehicles() {
+        lifecycleScope.launch {
+            try {
+                Log.d("MainActivity", "Loading vehicles...")
+                
+                // Esperar un poco para que el cliente se inicialice completamente
+                kotlinx.coroutines.delay(500)
+                
+                val userId = SessionManager.getCurrentUserId()
+                
+                if (userId == null) {
+                    Log.e("MainActivity", "No user ID found - User not logged in")
+                    // Si no hay user ID, redirigir al login
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Sesión expirada. Por favor inicia sesión nuevamente.", Toast.LENGTH_LONG).show()
+                        navigateToLogin()
+                    }
+                    return@launch
+                }
+                
+                Log.d("MainActivity", "User ID: $userId")
+                vehicles = VehicleRepository.getVehiclesByUserId(userId)
+                Log.d("MainActivity", "Vehicles loaded: ${vehicles.size}")
+                
+                // Ejecutar cambios de UI en el hilo principal
+                runOnUiThread {
+                    if (vehicles.isEmpty()) {
+                        Log.d("MainActivity", "No vehicles found, showing add button")
+                        showAddVehicleButton()
+                    } else {
+                        Log.d("MainActivity", "Vehicles found, showing selector")
+                        showVehicleSelector()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("MainActivity", "Error loading vehicles: ${e.message}", e)
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "Error al cargar vehículos: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+    
+    private fun showAddVehicleButton() {
+        Log.d("MainActivity", "Showing add vehicle button")
+        try {
+            val addButton = findViewById<MaterialCardView>(R.id.btn_add_vehicle)
+            val selectionCard = findViewById<MaterialCardView>(R.id.vehicle_selection_card)
+            val inspectionButton = findViewById<MaterialCardView>(R.id.btn_inspection)
+            
+            Log.d("MainActivity", "Add button found: ${addButton != null}")
+            Log.d("MainActivity", "Selection card found: ${selectionCard != null}")
+            Log.d("MainActivity", "Inspection button found: ${inspectionButton != null}")
+            
+            addButton.visibility = View.VISIBLE
+            selectionCard.visibility = View.GONE
+            inspectionButton.visibility = View.GONE
+            
+            addButton.setOnClickListener {
+                Log.d("MainActivity", "Add vehicle button clicked")
+                val intent = Intent(this@MainActivity, AddVehicleActivity::class.java)
+                startActivity(intent)
+            }
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Error showing add button: ${e.message}", e)
+        }
+    }
+    
+    private fun showVehicleSelector() {
+        Log.d("MainActivity", "Showing vehicle selector with ${vehicles.size} vehicles")
+        try {
+            val addButton = findViewById<MaterialCardView>(R.id.btn_add_vehicle)
+            val selectionCard = findViewById<MaterialCardView>(R.id.vehicle_selection_card)
+            val inspectionButton = findViewById<MaterialCardView>(R.id.btn_inspection)
+            
+            Log.d("MainActivity", "Add button found: ${addButton != null}")
+            Log.d("MainActivity", "Selection card found: ${selectionCard != null}")
+            Log.d("MainActivity", "Inspection button found: ${inspectionButton != null}")
+            
+            addButton.visibility = View.GONE
+            selectionCard.visibility = View.VISIBLE
+            inspectionButton.visibility = View.VISIBLE
+            
+            val vehicleSpinner = findViewById<TextInputEditText>(R.id.vehicle_spinner)
+            Log.d("MainActivity", "Vehicle spinner found: ${vehicleSpinner != null}")
+            
+            // Crear lista de patentes
+            val vehiclePatentes = vehicles.map { it.displayPlate() }
+            Log.d("MainActivity", "Vehicle patentes: $vehiclePatentes")
+            
+            // Seleccionar el primer vehículo por defecto
+            selectedVehicle = vehicles.firstOrNull()
+            vehicleSpinner.setText(selectedVehicle?.displayPlate() ?: "")
+            Log.d("MainActivity", "Selected vehicle: ${selectedVehicle?.displayPlate()}")
+            
+            // Configurar click para mostrar selector
+            vehicleSpinner.setOnClickListener {
+                showVehicleSelectionDialog()
+            }
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Error showing vehicle selector: ${e.message}", e)
+        }
+    }
+    
+    private fun showVehicleSelectionDialog() {
+        val vehiclePatentes = vehicles.map { it.displayPlate() }.toTypedArray()
+        
+        AlertDialog.Builder(this)
+            .setTitle("Selecciona un vehículo")
+            .setItems(vehiclePatentes) { _, which ->
+                selectedVehicle = vehicles[which]
+                findViewById<TextInputEditText>(R.id.vehicle_spinner).setText(selectedVehicle?.displayPlate())
+            }
+            .show()
+    }
+    
     private fun setupNavigation() {
         // Inspection Button (now a MaterialCardView)
         findViewById<MaterialCardView?>(R.id.btn_inspection)?.setOnClickListener {
+            if (selectedVehicle == null) {
+                Toast.makeText(this, "Por favor selecciona un vehículo", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            
             // Clear all SharedPreferences data before starting inspection
             clearAllInspectionData()
             
             val intent = Intent(this@MainActivity, InspectionActivity::class.java)
+            intent.putExtra("vehicle_id", selectedVehicle?.id)
+            intent.putExtra("vehicle_patente", selectedVehicle?.displayPlate())
             startActivity(intent)
         }
     }

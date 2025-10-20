@@ -28,7 +28,10 @@ object SessionManager {
                 supabaseUrl = BuildConfig.SUPABASE_URL,
                 supabaseKey = BuildConfig.SUPABASE_ANON_KEY
             ) {
-                install(Auth)
+                install(Auth) {
+                    // Configurar para persistir sesiones
+                    autoLoadFromStorage = true
+                }
                 install(Postgrest)
                 install(Storage)
             }
@@ -66,6 +69,21 @@ object SessionManager {
     fun getAccessToken(context: Context): String? {
         val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getString(KEY_ACCESS_TOKEN, null)
+    }
+    
+    fun getCurrentUserId(): String? {
+        val session = supabaseClient?.auth?.currentSessionOrNull()
+        val userId = session?.user?.id
+        android.util.Log.d("SessionManager", "Current user ID: $userId")
+        android.util.Log.d("SessionManager", "Session exists: ${session != null}")
+        return userId
+    }
+    
+    fun getCurrentAccessToken(): String? {
+        val session = supabaseClient?.auth?.currentSessionOrNull()
+        val token = session?.accessToken
+        android.util.Log.d("SessionManager", "Current access token: ${token?.take(20)}...")
+        return token
     }
     
     suspend fun login(email: String, password: String): Result<Unit> = withContext(Dispatchers.Main) {
