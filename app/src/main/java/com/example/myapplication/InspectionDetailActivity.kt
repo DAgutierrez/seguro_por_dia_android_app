@@ -140,10 +140,10 @@ class InspectionDetailActivity : AppCompatActivity() {
                 .into(imageView)
             
             // Show processing status
-            estadoTextView.text = "Procesando..."
-            estadoTextView.setTextColor(0xFF1976D2.toInt())
-            comentariosTextView.text = "Ejecutando validaciones en background..."
-            comentariosTextView.setTextColor(0xFF1976D2.toInt())
+            // estadoTextView.text = "Procesando..."
+            // estadoTextView.setTextColor(0xFF1976D2.toInt())
+            // comentariosTextView.text = "Ejecutando validaciones en background..."
+            // comentariosTextView.setTextColor(0xFF1976D2.toInt())
             
             // Hide retake button during processing
             retakePhotoButton.visibility = android.view.View.GONE

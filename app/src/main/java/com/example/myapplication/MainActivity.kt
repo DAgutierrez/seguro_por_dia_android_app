@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.launch
@@ -19,6 +20,7 @@ class MainActivity : AppCompatActivity() {
     
     private var vehicles: List<Vehicle> = emptyList()
     private var selectedVehicle: Vehicle? = null
+    private var people: People? = null
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,19 +43,20 @@ class MainActivity : AppCompatActivity() {
         setupToolbar()
         
         // Ocultar todos los elementos inicialmente
+        findViewById<MaterialCardView>(R.id.asegurado_card).visibility = View.GONE
         findViewById<MaterialCardView>(R.id.btn_add_vehicle).visibility = View.GONE
         findViewById<MaterialCardView>(R.id.vehicle_selection_card).visibility = View.GONE
         findViewById<MaterialCardView>(R.id.btn_inspection).visibility = View.GONE
         
-        loadVehicles()
+        loadPeopleAndVehicles()
     }
     
     override fun onResume() {
         super.onResume()
-        Log.d("MainActivity", "onResume: Reloading vehicles")
-        // Recargar vehículos cuando vuelve a esta actividad
+        Log.d("MainActivity", "onResume: Reloading people and vehicles")
+        // Recargar datos cuando vuelve a esta actividad
         if (SessionManager.isLoggedIn(this)) {
-            loadVehicles()
+            loadPeopleAndVehicles()
         }
     }
     
@@ -105,10 +108,10 @@ class MainActivity : AppCompatActivity() {
         finish()
     }
     
-    private fun loadVehicles() {
+    private fun loadPeopleAndVehicles() {
         lifecycleScope.launch {
             try {
-                Log.d("MainActivity", "Loading vehicles...")
+                Log.d("MainActivity", "Loading people and vehicles...")
                 
                 // Esperar un poco para que el cliente se inicialice completamente
                 kotlinx.coroutines.delay(500)
@@ -126,11 +129,21 @@ class MainActivity : AppCompatActivity() {
                 }
                 
                 Log.d("MainActivity", "User ID: $userId")
+                
+                // Cargar datos del asegurado
+                people = PeopleRepository.getPeopleByUserId(userId)
+                Log.d("MainActivity", "People loaded: ${people != null}")
+                
+                // Cargar vehículos
                 vehicles = VehicleRepository.getVehiclesByUserId(userId)
                 Log.d("MainActivity", "Vehicles loaded: ${vehicles.size}")
                 
                 // Ejecutar cambios de UI en el hilo principal
                 runOnUiThread {
+                    // Mostrar card del asegurado
+                    showAseguradoCard()
+                    
+                    // Mostrar vehículos
                     if (vehicles.isEmpty()) {
                         Log.d("MainActivity", "No vehicles found, showing add button")
                         showAddVehicleButton()
@@ -140,11 +153,46 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             } catch (e: Exception) {
-                Log.e("MainActivity", "Error loading vehicles: ${e.message}", e)
+                Log.e("MainActivity", "Error loading people and vehicles: ${e.message}", e)
                 runOnUiThread {
-                    Toast.makeText(this@MainActivity, "Error al cargar vehículos: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Error al cargar datos: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
+        }
+    }
+    
+    private fun showAseguradoCard() {
+        Log.d("MainActivity", "Showing asegurado card")
+        try {
+            val aseguradoCard = findViewById<MaterialCardView>(R.id.asegurado_card)
+            val rutDisplay = findViewById<TextInputEditText>(R.id.rutDisplay)
+            val completeDataButton = findViewById<MaterialButton>(R.id.completeDataButton)
+            
+            Log.d("MainActivity", "Asegurado card found: ${aseguradoCard != null}")
+            Log.d("MainActivity", "RUT display found: ${rutDisplay != null}")
+            Log.d("MainActivity", "Complete data button found: ${completeDataButton != null}")
+            
+            aseguradoCard.visibility = View.VISIBLE
+            
+            if (people != null) {
+                // Hay datos del asegurado, mostrar RUT
+                Log.d("MainActivity", "People data found, showing RUT: ${people?.rut}")
+                rutDisplay.setText(people?.rut ?: "")
+                completeDataButton.visibility = View.GONE
+            } else {
+                // No hay datos del asegurado, mostrar botón para completar
+                Log.d("MainActivity", "No people data found, showing complete data button")
+                rutDisplay.setText("")
+                completeDataButton.visibility = View.VISIBLE
+                
+                completeDataButton.setOnClickListener {
+                    Log.d("MainActivity", "Complete data button clicked")
+                    val intent = Intent(this@MainActivity, AddPeopleActivity::class.java)
+                    startActivity(intent)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Error showing asegurado card: ${e.message}", e)
         }
     }
     

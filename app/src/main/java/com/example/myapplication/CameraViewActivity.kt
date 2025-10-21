@@ -160,7 +160,14 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
                             return@setOnClickListener
                         }
                         binding.captureButton.isEnabled = false
-                        android.widget.Toast.makeText(this@CameraViewActivity, "Capturando...", android.widget.Toast.LENGTH_SHORT).show()
+                        
+                        // Show progress dialog
+                        val progressDialog = android.app.ProgressDialog(this@CameraViewActivity).apply {
+                            setMessage("Subiendo foto...")
+                            setCancelable(false)
+                            show()
+                        }
+                        
                         val stream = java.io.ByteArrayOutputStream()
                         bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)
                         val bytes = stream.toByteArray()
@@ -175,6 +182,7 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
                                 // Return immediately to InspectionActivity with the uploaded URL and inspectionViewId
                                 // InspectionActivity will handle the prechecks in background
                                 runOnUiThread {
+                                    progressDialog.dismiss()
                                     val result = android.content.Intent().apply {
                                         putExtra("uploadedUrl", uploadedPublicUrl)
                                         putExtra("slot", captureSlot)
@@ -189,6 +197,7 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
                             } catch (t: Throwable) {
                                 Log.e(TAG, "Upload failed: ${t.message}", t)
                                 runOnUiThread {
+                                    progressDialog.dismiss()
                                     binding.captureButton.isEnabled = true
                                     android.widget.Toast.makeText(this@CameraViewActivity, "Error al subir: ${t.message}", android.widget.Toast.LENGTH_LONG).show()
                                 }

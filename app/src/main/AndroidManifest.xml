@@ -72,6 +72,12 @@
             android:theme="@style/Theme.YOLOv8TfLite"
             android:parentActivityName=".MainActivity" />
 
+        <activity
+            android:name=".AddPeopleActivity"
+            android:exported="false"
+            android:theme="@style/Theme.YOLOv8TfLite"
+            android:parentActivityName=".MainActivity" />
+
         <uses-native-library
             android:name="libOpenCL.so"
             android:required="false"/>
