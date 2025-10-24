@@ -2,28 +2,35 @@
     <!-- Base application theme. -->
     <style name="Base.Theme.YOLOv8TfLite" parent="Theme.Material3.DayNight.NoActionBar">
         <!-- Primary colors -->
-        <item name="colorPrimary">#1A237E</item>
-        <item name="colorPrimaryVariant">#000051</item>
+        <item name="colorPrimary">#4CAF50</item>
+        <item name="colorPrimaryVariant">#388E3C</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         
         <!-- Secondary colors -->
-        <item name="colorSecondary">#303F9F</item>
-        <item name="colorSecondaryVariant">#001970</item>
+        <item name="colorSecondary">#4CAF50</item>
+        <item name="colorSecondaryVariant">#388E3C</item>
         <item name="colorOnSecondary">#FFFFFF</item>
         
         <!-- Background colors -->
         <item name="android:colorBackground">#F5F7FA</item>
         <item name="colorSurface">#FFFFFF</item>
-        <item name="colorOnBackground">#1A237E</item>
-        <item name="colorOnSurface">#1A237E</item>
+        <item name="colorOnBackground">#4CAF50</item>
+        <item name="colorOnSurface">#4CAF50</item>
         
         <!-- Status bar -->
-        <item name="android:statusBarColor">#1A237E</item>
+        <item name="android:statusBarColor">#4CAF50</item>
         <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
         
         <!-- Navigation bar -->
-        <item name="android:navigationBarColor">#1A237E</item>
+        <item name="android:navigationBarColor">#4CAF50</item>
     </style>
 
     <style name="Theme.YOLOv8TfLite" parent="Base.Theme.YOLOv8TfLite" />
+
+    <!-- Toolbar Subtitle Style -->
+    <style name="ToolbarSubtitleStyle" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:textColor">#757575</item>
+        <item name="android:textSize">12sp</item>
+    </style>
 </resources>

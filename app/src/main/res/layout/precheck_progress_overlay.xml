@@ -28,7 +28,7 @@
                 android:layout_height="64dp"
                 android:layout_marginBottom="24dp"
                 android:indeterminate="true"
-                android:indeterminateTint="#1A237E" />
+                android:indeterminateTint="?attr/colorPrimary" />
 
             <!-- Status Text -->
             <TextView
@@ -37,7 +37,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
                 android:text="Validando..."
-                android:textColor="#1A237E"
+                android:textColor="?attr/colorOnBackground"
                 android:textSize="20sp"
                 android:textStyle="bold" />
 

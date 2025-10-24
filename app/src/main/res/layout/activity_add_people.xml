@@ -17,7 +17,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Completa tus Datos Personales"
-            android:textColor="#1A237E"
+            android:textColor="?attr/colorOnBackground"
             android:textSize="24sp"
             android:textStyle="bold"
             android:layout_marginBottom="32dp"
@@ -29,8 +29,8 @@
             android:layout_height="wrap_content"
             android:hint="RUT *"
             app:boxBackgroundMode="outline"
-            app:boxStrokeColor="#1A237E"
-            app:hintTextColor="#1A237E"
+            app:boxStrokeColor="?attr/colorPrimary"
+            app:hintTextColor="?attr/colorPrimary"
             android:layout_marginBottom="16dp">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -49,8 +49,8 @@
             android:layout_height="wrap_content"
             android:hint="Nombre *"
             app:boxBackgroundMode="outline"
-            app:boxStrokeColor="#1A237E"
-            app:hintTextColor="#1A237E"
+            app:boxStrokeColor="?attr/colorPrimary"
+            app:hintTextColor="?attr/colorPrimary"
             android:layout_marginBottom="16dp">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -69,8 +69,8 @@
             android:layout_height="wrap_content"
             android:hint="Apellido *"
             app:boxBackgroundMode="outline"
-            app:boxStrokeColor="#1A237E"
-            app:hintTextColor="#1A237E"
+            app:boxStrokeColor="?attr/colorPrimary"
+            app:hintTextColor="?attr/colorPrimary"
             android:layout_marginBottom="16dp">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -89,8 +89,8 @@
             android:layout_height="wrap_content"
             android:hint="Email"
             app:boxBackgroundMode="outline"
-            app:boxStrokeColor="#1A237E"
-            app:hintTextColor="#1A237E"
+            app:boxStrokeColor="?attr/colorPrimary"
+            app:hintTextColor="?attr/colorPrimary"
             android:layout_marginBottom="16dp">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -109,8 +109,8 @@
             android:layout_height="wrap_content"
             android:hint="Teléfono"
             app:boxBackgroundMode="outline"
-            app:boxStrokeColor="#1A237E"
-            app:hintTextColor="#1A237E"
+            app:boxStrokeColor="?attr/colorPrimary"
+            app:hintTextColor="?attr/colorPrimary"
             android:layout_marginBottom="16dp">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -129,8 +129,8 @@
             android:layout_height="wrap_content"
             android:hint="Fecha de Nacimiento"
             app:boxBackgroundMode="outline"
-            app:boxStrokeColor="#1A237E"
-            app:hintTextColor="#1A237E"
+            app:boxStrokeColor="?attr/colorPrimary"
+            app:hintTextColor="?attr/colorPrimary"
             android:layout_marginBottom="16dp">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -161,7 +161,7 @@
             android:textSize="16sp"
             android:textStyle="bold"
             app:cornerRadius="12dp"
-            android:backgroundTint="#1A237E"
+            android:backgroundTint="?attr/colorPrimary"
             android:textColor="#FFFFFF" />
 
     </LinearLayout>

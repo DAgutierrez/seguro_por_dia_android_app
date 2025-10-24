@@ -20,7 +20,8 @@
             android:layout_height="?attr/actionBarSize"
             android:background="@android:color/transparent"
             app:title="Seguro por el Día"
-            app:titleTextColor="#1A237E" />
+            app:titleTextColor="?attr/colorOnBackground"
+            app:subtitleTextAppearance="@style/ToolbarSubtitleStyle" />
 
     </com.google.android.material.appbar.AppBarLayout>
 
@@ -36,59 +37,69 @@
             android:orientation="vertical"
             android:padding="24dp">
 
-            <!-- Hero Section -->
-            <com.google.android.material.card.MaterialCardView
+            <!-- Loading Screen -->
+            <LinearLayout
+                android:id="@+id/loading_container"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="24dp"
-                app:cardBackgroundColor="#1A237E"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="8dp">
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="48dp"
+                android:visibility="visible">
 
+                <!-- App Logo/Icon -->
                 <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:padding="20dp"
-                    android:gravity="center_vertical">
+                    android:layout_width="120dp"
+                    android:layout_height="120dp"
+                    android:background="@drawable/material_circle_background"
+                    android:gravity="center"
+                    android:layout_marginBottom="32dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="🚗"
-                        android:textSize="32sp"
-                        android:layout_marginEnd="16dp" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical"
-                        android:gravity="center">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Seguro por el día"
-                            android:textColor="#FFFFFF"
-                            android:textSize="20sp"
-                            android:textStyle="bold"
-                            android:layout_marginBottom="4dp"
-                            android:gravity="center" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Inspección inteligente con IA"
-                            android:textColor="#B3B8FF"
-                            android:textSize="13sp"
-                            android:gravity="center" />
-
-                    </LinearLayout>
+                        android:textSize="48sp"
+                        android:textColor="#FF0000" />
 
                 </LinearLayout>
 
-            </com.google.android.material.card.MaterialCardView>
+                <!-- App Title -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Seguro por el Día"
+                    android:textColor="?attr/colorOnBackground"
+                    android:textSize="24sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="8dp" />
+
+                <!-- Loading Message -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Cargando tu información..."
+                    android:textColor="#757575"
+                    android:textSize="16sp"
+                    android:layout_marginBottom="32dp" />
+
+                <!-- Progress Bar -->
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:indeterminate="true"
+                    app:indicatorColor="?attr/colorPrimary"
+                    app:trackColor="#E8EAF6" />
+
+            </LinearLayout>
+
+            <!-- Main Content Container -->
+            <LinearLayout
+                android:id="@+id/main_content_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
 
             <!-- Asegurado Card -->
             <com.google.android.material.card.MaterialCardView
@@ -111,7 +122,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Asegurado"
-                        android:textColor="#1A237E"
+                        android:textColor="?attr/colorOnBackground"
                         android:textSize="16sp"
                         android:textStyle="bold"
                         android:layout_marginBottom="12dp" />
@@ -122,8 +133,8 @@
                         android:layout_height="wrap_content"
                         android:hint="RUT"
                         app:boxBackgroundMode="outline"
-                        app:boxStrokeColor="#1A237E"
-                        app:hintTextColor="#1A237E"
+                        app:boxStrokeColor="?attr/colorPrimary"
+                        app:hintTextColor="?attr/colorPrimary"
                         android:layout_marginBottom="8dp">
 
                         <com.google.android.material.textfield.TextInputEditText
@@ -145,7 +156,7 @@
                         android:textSize="14sp"
                         app:cornerRadius="8dp"
                         android:backgroundTint="#FF9800"
-                        android:textColor="#FFFFFF"
+                        android:textColor="?attr/colorOnBackground"
                         android:visibility="gone" />
 
                 </LinearLayout>
@@ -173,7 +184,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Selecciona tu vehículo"
-                        android:textColor="#1A237E"
+                        android:textColor="?attr/colorOnBackground"
                         android:textSize="16sp"
                         android:textStyle="bold"
                         android:layout_marginBottom="12dp" />
@@ -184,8 +195,8 @@
                         android:layout_height="wrap_content"
                         android:hint="Vehículo"
                         app:boxBackgroundMode="outline"
-                        app:boxStrokeColor="#1A237E"
-                        app:hintTextColor="#1A237E">
+                        app:boxStrokeColor="?attr/colorPrimary"
+                        app:hintTextColor="?attr/colorPrimary">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/vehicle_spinner"
@@ -195,6 +206,55 @@
                             android:focusable="false"
                             android:clickable="true"
                             android:textSize="16sp" />
+
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Quote Card -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/quote_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                app:cardBackgroundColor="#FFFFFF"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="4dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Cotización"
+                        android:textColor="?attr/colorOnBackground"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:layout_marginBottom="12dp" />
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/quote_layout"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="Valor del seguro"
+                        app:boxBackgroundMode="outline"
+                        app:boxStrokeColor="?attr/colorPrimary"
+                        app:hintTextColor="?attr/colorPrimary">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/quote_display"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="none"
+                            android:textSize="16sp"
+                            android:enabled="false" />
 
                     </com.google.android.material.textfield.TextInputLayout>
 
@@ -248,7 +308,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Agrega tu primer vehículo"
-                            android:textColor="#1A237E"
+                            android:textColor="?attr/colorOnBackground"
                             android:textSize="18sp"
                             android:textStyle="bold"
                             android:layout_marginBottom="4dp" />
@@ -266,7 +326,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="→"
-                        android:textColor="#1A237E"
+                        android:textColor="?attr/colorOnBackground"
                         android:textSize="24sp"
                         android:textStyle="bold" />
 
@@ -282,10 +342,10 @@
                 android:layout_marginBottom="16dp"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardBackgroundColor="#FFFFFF"
+                app:cardBackgroundColor="?attr/colorPrimary"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="4dp"
-                app:rippleColor="#E8EAF6">
+                app:rippleColor="#B3B8FF">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -318,17 +378,17 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Iniciar Inspección"
-                            android:textColor="#1A237E"
+                            android:text="Asegura tu auto"
+                            android:textColor="#FFFFFF"
                             android:textSize="18sp"
                             android:textStyle="bold"
-                            android:layout_marginBottom="4dp" />
+                            android:layout_marginBottom="2dp" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Captura y valida imágenes del vehículo"
-                            android:textColor="#757575"
+                            android:text="Iniciar inspección"
+                            android:textColor="#FFFFFF"
                             android:textSize="14sp" />
 
                     </LinearLayout>
@@ -337,7 +397,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="→"
-                        android:textColor="#1A237E"
+                        android:textColor="#FFFFFF"
                         android:textSize="24sp"
                         android:textStyle="bold" />
 
@@ -354,6 +414,8 @@
                 android:textSize="12sp"
                 android:textAlignment="center"
                 android:layout_marginTop="24dp" />
+
+            </LinearLayout> <!-- End of main_content_container -->
 
         </LinearLayout>
 
