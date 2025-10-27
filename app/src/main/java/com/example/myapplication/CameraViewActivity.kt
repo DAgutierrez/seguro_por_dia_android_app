@@ -15,9 +15,11 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.example.myapplication.Constants.LABELS_PATH
 import com.example.myapplication.Constants.MODEL_PATH
 import com.example.myapplication.databinding.ActivityCameraViewBinding
+import kotlinx.coroutines.launch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -37,6 +39,7 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
     private var captureMode: Boolean = false
     private var captureSlot: String? = null
     private var inspectionViewId: Int = -1
+    private var inspectionViewImageId: Int = -1
     private var inspectionViewDescription: String? = null
     private var requiredCameraPosition: String? = null
 
@@ -47,6 +50,7 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
         captureMode = intent.getBooleanExtra("captureMode", false)
         captureSlot = intent.getStringExtra("slot")
         inspectionViewId = intent.getIntExtra("inspectionViewId", -1)
+        inspectionViewImageId = intent.getIntExtra("inspectionViewImageId", -1)
         inspectionViewDescription = intent.getStringExtra("inspectionViewDescription")
         requiredCameraPosition = intent.getStringExtra("cameraPosition")
 
@@ -177,7 +181,23 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
                                 val storagePath = SupabaseClientProvider.storagePathFromPublicUrl(uploadedPublicUrl)
 
                                 Log.d(TAG, "Image uploaded successfully: $uploadedPublicUrl")
-                                Log.d(TAG, "Returning to InspectionActivity with: slot=$captureSlot, storagePath=$storagePath, inspectionViewId=$inspectionViewId")
+                                Log.d(TAG, "Returning to InspectionActivity with: slot=$captureSlot, storagePath=$storagePath, inspectionViewId=$inspectionViewId, inspectionViewImageId=$inspectionViewImageId")
+                                
+                                // Update the inspection-view-image with the uploaded URL in the background
+                                if (inspectionViewImageId > 0) {
+                                    try {
+                                        kotlinx.coroutines.GlobalScope.launch {
+                                            val result = InspectionRepository.updateInspectionViewImage(inspectionViewImageId, uploadedPublicUrl)
+                                            if (result.isSuccess) {
+                                                Log.d(TAG, "Successfully updated inspection-view-image.id=$inspectionViewImageId with URL")
+                                            } else {
+                                                Log.e(TAG, "Failed to update inspection-view-image: ${result.exceptionOrNull()?.message}")
+                                            }
+                                        }
+                                    } catch (e: Exception) {
+                                        Log.e(TAG, "Error updating inspection-view-image: ${e.message}")
+                                    }
+                                }
                                 
                                 // Return immediately to InspectionActivity with the uploaded URL and inspectionViewId
                                 // InspectionActivity will handle the prechecks in background
@@ -188,6 +208,7 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
                                         putExtra("slot", captureSlot)
                                         putExtra("storagePath", storagePath)
                                         putExtra("inspectionViewId", inspectionViewId)
+                                        putExtra("inspectionViewImageId", inspectionViewImageId)
                                     }
                                     setResult(android.app.Activity.RESULT_OK, result)
                                     android.widget.Toast.makeText(this@CameraViewActivity, "Foto subida", android.widget.Toast.LENGTH_SHORT).show()

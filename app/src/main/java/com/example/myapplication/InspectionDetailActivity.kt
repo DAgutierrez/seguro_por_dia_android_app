@@ -6,6 +6,7 @@ import android.util.Log
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.google.android.material.button.MaterialButton
@@ -97,6 +98,7 @@ class InspectionDetailActivity : AppCompatActivity() {
         try {
             val slot = intent.getStringExtra("slot") ?: return
             val inspectionViewId = intent.getIntExtra("inspectionViewId", -1)
+            val inspectionViewImageId = intent.getIntExtra("inspectionViewImageId", -1)
             val inspectionViewDescription = intent.getStringExtra("inspectionViewDescription") ?: "Captura de inspección"
             val cameraPosition = intent.getStringExtra("cameraPosition")
             
@@ -115,10 +117,11 @@ class InspectionDetailActivity : AppCompatActivity() {
             cameraIntent.putExtra("captureMode", true)
             cameraIntent.putExtra("slot", slot)
             cameraIntent.putExtra("inspectionViewId", inspectionViewId)
+            cameraIntent.putExtra("inspectionViewImageId", inspectionViewImageId)
             cameraIntent.putExtra("inspectionViewDescription", inspectionViewDescription)
             cameraIntent.putExtra("cameraPosition", cameraPosition)
             
-            Log.d("InspectionDetailActivity", "Launching camera from empty state for slot=$slot")
+            Log.d("InspectionDetailActivity", "Launching camera from empty state for slot=$slot, inspectionViewImageId=$inspectionViewImageId")
             startActivityForResult(cameraIntent, 3000) // Use specific requestCode for empty state capture
         } catch (e: Exception) {
             Log.e("InspectionDetailActivity", "Error launching camera from empty state: ${e.message}")
@@ -416,9 +419,12 @@ class InspectionDetailActivity : AppCompatActivity() {
     }
 
     private fun startPrechecksInBackground(slot: String, storagePath: String, uploadedPublicUrl: String, inspectionViewId: Int) {
+        // Get inspectionViewImageId from intent
+        val inspectionViewImageId = intent.getIntExtra("inspectionViewImageId", -1)
+        
         kotlinx.coroutines.GlobalScope.launch {
             try {
-                Log.d("InspectionDetailActivity", "Starting prechecks in background for slot: $slot")
+                Log.d("InspectionDetailActivity", "Starting prechecks in background for slot: $slot, inspectionViewImageId: $inspectionViewImageId")
                 
                 val prechecks = com.example.myapplication.SupabaseClientProvider.getPrechecksForInspectionView(inspectionViewId)
                 Log.d("InspectionDetailActivity", "Found ${prechecks.size} prechecks for inspectionViewId=$inspectionViewId")
@@ -462,7 +468,40 @@ class InspectionDetailActivity : AppCompatActivity() {
                         put("responseValue", p.responseValue)
                     }.toString()
                     
-                    val responseText = com.example.myapplication.SupabaseClientProvider.postJson(p.url, bodyJson)
+                    var responseText: String? = null
+                    try {
+                        responseText = com.example.myapplication.SupabaseClientProvider.postJson(p.url, bodyJson)
+                    } catch (e: Exception) {
+                        // Check if it's a server error after all retries
+                        if (e.message?.contains("500") == true || e.message?.contains("POST failed") == true) {
+                            Log.e("InspectionDetailActivity", "Server overload error: ${e.message}")
+                            runOnUiThread {
+                                android.widget.Toast.makeText(
+                                    this@InspectionDetailActivity,
+                                    "Sobrecarga del servidor",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                                
+                                // Show error state
+                                estadoTextView.text = "Error en validación"
+                                estadoTextView.setTextColor(0xFFF44336.toInt())
+                                comentariosTextView.text = "Error en validación: Sobrecarga del servidor"
+                                comentariosTextView.setTextColor(0xFFF44336.toInt())
+                                retakePhotoButton.visibility = android.view.View.VISIBLE
+                                setupRetakeButton()
+                                
+                                // Clear progress
+                                clearProgressFromSharedPrefs(slot)
+                                clearProcessingStateFromSharedPrefs(slot)
+                            }
+                        }
+                        return@launch
+                    }
+                    
+                    if (responseText == null) {
+                        Log.e("InspectionDetailActivity", "Response is null after postJson")
+                        return@launch
+                    }
                     
                     val success = try {
                         val responseJson = org.json.JSONObject(responseText)
@@ -495,9 +534,30 @@ class InspectionDetailActivity : AppCompatActivity() {
                                 comentariosInspeccion = p.errorMessage,
                                 inspectionViewId = inspectionViewId,
                                 timestamp = System.currentTimeMillis(),
-                                slot = slot
+                                slot = slot,
+                                inspectionViewImageId = inspectionViewImageId
                             )
                             saveInspectionDataToSharedPrefs(failedInspectionData)
+                            
+                            // Update the inspection view image with status and comments
+                            Log.d("InspectionDetailActivity", "Precheck failed - About to update inspection view image: inspectionViewImageId=$inspectionViewImageId, status=Rechazada")
+                            if (inspectionViewImageId != -1) {
+                                kotlinx.coroutines.GlobalScope.launch {
+                                    Log.d("InspectionDetailActivity", "Calling updateInspectionViewImageStatus (failed precheck) with inspectionViewImageId=$inspectionViewImageId, status=Rechazada, comments=${p.errorMessage}")
+                                    val result = InspectionRepository.updateInspectionViewImageStatus(
+                                        inspectionViewImageId = inspectionViewImageId,
+                                        status = "Rechazada",
+                                        comments = p.errorMessage
+                                    )
+                                    if (result.isSuccess) {
+                                        Log.d("InspectionDetailActivity", "Updated inspection view image status to Rechazada")
+                                    } else {
+                                        Log.e("InspectionDetailActivity", "Error updating inspection view image status: ${result.exceptionOrNull()?.message}")
+                                    }
+                                }
+                            } else {
+                                Log.w("InspectionDetailActivity", "Cannot update inspection view image (precheck failed): inspectionViewImageId is -1")
+                            }
                             
                             // Notify InspectionActivity to update slot status
                             notifyInspectionActivitySlotUpdate(slot, "Rechazada")
@@ -529,9 +589,37 @@ class InspectionDetailActivity : AppCompatActivity() {
                                     comentariosInspeccion = comentariosInspeccion,
                                     inspectionViewId = inspectionViewId,
                                     timestamp = System.currentTimeMillis(),
-                                    slot = slot
+                                    slot = slot,
+                                    inspectionViewImageId = inspectionViewImageId
                                 )
                                 saveInspectionDataToSharedPrefs(inspectionDataObj)
+                                
+                                // Update the inspection view image with status and comments
+                                Log.d("InspectionDetailActivity", "About to update inspection view image: inspectionViewImageId=$inspectionViewImageId, status=$estadoInspeccion")
+                                Log.d("InspectionDetailActivity", "Checking inspectionViewImageId: $inspectionViewImageId (is -1? ${inspectionViewImageId == -1})")
+                                if (inspectionViewImageId != -1) {
+                                    Log.d("InspectionDetailActivity", "InspectionViewImageId is valid, launching coroutine to update status")
+                                    kotlinx.coroutines.GlobalScope.launch {
+                                        try {
+                                            Log.d("InspectionDetailActivity", "Inside coroutine - Calling updateInspectionViewImageStatus with inspectionViewImageId=$inspectionViewImageId, status=$estadoInspeccion, comments=$comentariosInspeccion")
+                                            val result = InspectionRepository.updateInspectionViewImageStatus(
+                                                inspectionViewImageId = inspectionViewImageId,
+                                                status = estadoInspeccion,
+                                                comments = comentariosInspeccion
+                                            )
+                                            if (result.isSuccess) {
+                                                Log.d("InspectionDetailActivity", "SUCCESS: Updated inspection view image with status: $estadoInspeccion")
+                                            } else {
+                                                Log.e("InspectionDetailActivity", "FAILED: Error updating inspection view image status: ${result.exceptionOrNull()?.message}")
+                                            }
+                                        } catch (e: Exception) {
+                                            Log.e("InspectionDetailActivity", "EXCEPTION in updateInspectionViewImageStatus coroutine: ${e.message}", e)
+                                        }
+                                    }
+                                    Log.d("InspectionDetailActivity", "Coroutine launched for status update")
+                                } else {
+                                    Log.w("InspectionDetailActivity", "CANNOT UPDATE: inspectionViewImageId is -1")
+                                }
                                 
                                 // Notify InspectionActivity to update slot status
                                 notifyInspectionActivitySlotUpdate(slot, estadoInspeccion)
@@ -570,6 +658,38 @@ class InspectionDetailActivity : AppCompatActivity() {
                 // Only execute normal success flow if no inspection data was handled
                 if (!inspectionDataHandled) {
                     runOnUiThread {
+                        // Save inspection data locally with "Aprobada" status
+                        val inspectionDataObj = InspectionData(
+                            imageUrl = uploadedPublicUrl,
+                            estadoInspeccion = "Aprobada",
+                            comentariosInspeccion = "Validado exitosamente",
+                            inspectionViewId = inspectionViewId,
+                            timestamp = System.currentTimeMillis(),
+                            slot = slot,
+                            inspectionViewImageId = inspectionViewImageId
+                        )
+                        saveInspectionDataToSharedPrefs(inspectionDataObj)
+                        
+                        // Update the inspection view image with status and comments
+                        Log.d("InspectionDetailActivity", "No inspection data - About to update inspection view image: inspectionViewImageId=$inspectionViewImageId, status=Aprobada")
+                        if (inspectionViewImageId != -1) {
+                            kotlinx.coroutines.GlobalScope.launch {
+                                Log.d("InspectionDetailActivity", "Calling updateInspectionViewImageStatus (normal success) with inspectionViewImageId=$inspectionViewImageId, status=Aprobada, comments=Validado exitosamente")
+                                val result = InspectionRepository.updateInspectionViewImageStatus(
+                                    inspectionViewImageId = inspectionViewImageId,
+                                    status = "Aprobada",
+                                    comments = "Validado exitosamente"
+                                )
+                                if (result.isSuccess) {
+                                    Log.d("InspectionDetailActivity", "Updated inspection view image status to Aprobada")
+                                } else {
+                                    Log.e("InspectionDetailActivity", "Error updating inspection view image status: ${result.exceptionOrNull()?.message}")
+                                }
+                            }
+                        } else {
+                            Log.w("InspectionDetailActivity", "Cannot update inspection view image (normal success): inspectionViewImageId is -1")
+                        }
+                        
                         estadoTextView.text = "Estado: Aprobada"
                         estadoTextView.setTextColor(0xFF4CAF50.toInt())
                         comentariosTextView.text = "Validado exitosamente"
@@ -582,7 +702,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                         clearProcessingStateFromSharedPrefs(slot)
                         
                         // Notify InspectionActivity to update slot status
-                        //notifyInspectionActivitySlotUpdate(slot, "Aprobada")
+                        notifyInspectionActivitySlotUpdate(slot, "Aprobada")
                         
                         Log.d("InspectionDetailActivity", "No inspection data handled → normal success flow for slot=$slot")
                     }
@@ -636,9 +756,10 @@ class InspectionDetailActivity : AppCompatActivity() {
                 // Get slot information from multiple sources
                 val slot = inspectionData?.slot ?: intent.getStringExtra("slot")
                 val inspectionViewId = inspectionData?.inspectionViewId ?: intent.getIntExtra("inspectionViewId", -1)
+                val inspectionViewImageId = intent.getIntExtra("inspectionViewImageId", -1)
                 
                 if (slot != null && inspectionViewId > 0) {
-                    Log.d("InspectionDetailActivity", "Setting up retake button for slot: $slot, inspectionViewId: $inspectionViewId")
+                    Log.d("InspectionDetailActivity", "Setting up retake button for slot: $slot, inspectionViewId: $inspectionViewId, inspectionViewImageId: $inspectionViewImageId")
                     
                     // Clear ALL data for this slot to start completely fresh
                     clearAllDataForSlot(slot)
@@ -655,6 +776,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                     cameraIntent.putExtra("captureMode", true)
                     cameraIntent.putExtra("slot", slot)
                     cameraIntent.putExtra("inspectionViewId", inspectionViewId)
+                    cameraIntent.putExtra("inspectionViewImageId", inspectionViewImageId)
                     cameraIntent.putExtra("inspectionViewDescription", "Re-captura de inspección")
                     cameraIntent.putExtra("cameraPosition", null as String?) // Will be fetched from InspectionView
                     
@@ -685,23 +807,20 @@ class InspectionDetailActivity : AppCompatActivity() {
                 val inspectionViewId = data.getIntExtra("inspectionViewId", -1)
                 
                 if (uploadedUrl != null && storagePath != null && slot != null) {
-                    // Switch to processing state
-                    switchToProcessingState(uploadedUrl, storagePath, slot, inspectionViewId)
+                    // Save processing state and start prechecks in the background
+                    saveProcessingStateToSharedPrefs(slot, uploadedUrl, inspectionViewId)
                     
-                    // Start prechecks in background by calling InspectionActivity
+                    // Start prechecks in background
+                    startPrechecksInBackground(slot, storagePath, uploadedUrl, inspectionViewId)
+                    
+                    // Return to InspectionActivity (slots view) immediately
+                    // The prechecks will run in the background and update the slot when complete
                     val resultIntent = Intent().apply {
-                        putExtra("uploadedUrl", uploadedUrl)
+                        putExtra("action", "photo_uploaded")
                         putExtra("slot", slot)
-                        putExtra("storagePath", storagePath)
-                        putExtra("inspectionViewId", inspectionViewId)
-                        putExtra("startPrechecks", true) // Flag to start prechecks
                     }
                     setResult(android.app.Activity.RESULT_OK, resultIntent)
-                    
-                    Log.d("InspectionDetailActivity", "Switched to processing state, will start prechecks")
-                    
-                    // Start prechecks directly in background with progress updates
-                    startPrechecksInBackground(slot, storagePath, uploadedUrl, inspectionViewId)
+                    finish()
                 } else {
                     Log.e("InspectionDetailActivity", "Missing data in camera result")
                     finish()

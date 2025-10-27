@@ -79,3 +79,32 @@ data class CreateInspectionResponse(
     val inspection: Inspection
 )
 
+@Serializable
+data class InspectionViewImage(
+    val id: Int,
+    @SerialName("inspection_id")
+    val inspectionId: Int,
+    @SerialName("inspection_view_id")
+    val inspectionViewId: Int,
+    @SerialName("image_url")
+    val imageUrl: String? = null,
+    val status: String? = null,
+    val comments: String? = null,
+    @SerialName("created_at")
+    val createdAt: String? = null,
+    @SerialName("updated_at")
+    val updatedAt: String? = null
+)
+
+@Serializable
+data class UpdateInspectionViewImageRequest(
+    @SerialName("image_url")
+    val imageUrl: String
+)
+
+@Serializable
+data class UpdateInspectionViewImageStatusRequest(
+    val status: String,
+    val comments: String
+)
+

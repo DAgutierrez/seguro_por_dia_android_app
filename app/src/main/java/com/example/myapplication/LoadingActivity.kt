@@ -18,6 +18,7 @@ class LoadingActivity : AppCompatActivity() {
         val captureMode = intent.getBooleanExtra("captureMode", false)
         val slot = intent.getStringExtra("slot")
         val inspectionViewId = intent.getIntExtra("inspectionViewId", -1)
+        val inspectionViewImageId = intent.getIntExtra("inspectionViewImageId", -1)
         val inspectionViewDescription = intent.getStringExtra("inspectionViewDescription")
         val cameraPosition = intent.getStringExtra("cameraPosition")
 
@@ -28,6 +29,7 @@ class LoadingActivity : AppCompatActivity() {
             cameraIntent.putExtra("captureMode", captureMode)
             cameraIntent.putExtra("slot", slot)
             cameraIntent.putExtra("inspectionViewId", inspectionViewId)
+            cameraIntent.putExtra("inspectionViewImageId", inspectionViewImageId)
             cameraIntent.putExtra("inspectionViewDescription", inspectionViewDescription)
             cameraIntent.putExtra("cameraPosition", cameraPosition)
             startActivityForResult(cameraIntent, 9999)

@@ -34,6 +34,9 @@ class MainActivity : AppCompatActivity() {
     // Flag para controlar cuándo refrescar datos
     private var needsRefresh = false
     
+    // Flag para indicar si el loader se mostró desde el botón de inspección
+    private var isLoadingInspection = false
+    
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
@@ -74,6 +77,20 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         Log.d("MainActivity", "onResume: needsRefresh = $needsRefresh")
+        
+        // Asegurarse de que el loader esté oculto cuando se regresa a esta actividad
+        // si se estaba mostrando desde el botón de inspección
+        if (isLoadingInspection) {
+            Log.d("MainActivity", "onResume: Was loading inspection, hiding loader")
+            isLoadingInspection = false
+            try {
+                if (::loadingContainer.isInitialized && ::mainContentContainer.isInitialized) {
+                    hideLoadingScreen()
+                }
+            } catch (e: Exception) {
+                Log.e("MainActivity", "Error hiding stuck loader in onResume: ${e.message}")
+            }
+        }
         
         // Solo recargar datos si es necesario
         if (needsRefresh && SessionManager.isLoggedIn(this)) {
@@ -380,10 +397,16 @@ class MainActivity : AppCompatActivity() {
             return
         }
         
+        // Marcar que estamos mostrando el loader desde el botón de inspección
+        isLoadingInspection = true
+        
         // Mostrar loader
         showLoadingScreen()
         
-        lifecycleScope.launch {
+        // Store the coroutine to be able to cancel it
+        var inspectionJob: kotlinx.coroutines.Job? = null
+        
+        inspectionJob = lifecycleScope.launch {
             try {
                 Log.d("MainActivity", "Creating inspection for quote: ${quote?.id}")
                 
@@ -392,6 +415,8 @@ class MainActivity : AppCompatActivity() {
                 
                 if (result.isSuccess) {
                     Log.d("MainActivity", "Inspection created successfully")
+                    val inspection = result.getOrNull()?.inspection
+                    Log.d("MainActivity", "Inspection ID: ${inspection?.id}")
                     
                     // Clear all SharedPreferences data before starting inspection
                     clearAllInspectionData()
@@ -400,6 +425,14 @@ class MainActivity : AppCompatActivity() {
                     val intent = Intent(this@MainActivity, InspectionActivity::class.java)
                     intent.putExtra("vehicle_id", selectedVehicle?.id)
                     intent.putExtra("vehicle_patente", selectedVehicle?.displayPlate())
+                    intent.putExtra("inspection_id", inspection?.id)
+                    
+                    // Ocultar loader antes de navegar
+                    hideLoadingScreen()
+                    
+                    // Dar tiempo para que la animación termine
+                    kotlinx.coroutines.delay(300)
+                    
                     startActivity(intent)
                 } else {
                     Log.e("MainActivity", "Error creating inspection: ${result.exceptionOrNull()?.message}")

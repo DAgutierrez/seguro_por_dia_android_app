@@ -1,6 +1,7 @@
 package com.example.myapplication
 
 import android.app.Activity
+import android.content.Context.MODE_PRIVATE
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
@@ -28,15 +29,19 @@ data class InspectionData(
     val comentariosInspeccion: String,
     val inspectionViewId: Int,
     val timestamp: Long,
-    val slot: String
+    val slot: String,
+    val inspectionViewImageId: Int = -1
 ) : java.io.Serializable
 
 class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope(Dispatchers.Main) {
     private var inspectionViews = listOf<InspectionView>()
+    private var inspectionSlots = listOf<InspectionViewImage>()
+    private var inspectionId: Int? = null
     private val requestCodeBySlot = mutableMapOf<String, Int>()
     private val previews = hashMapOf<String, ImageView>()
     private val pendingPreviewLoads = mutableListOf<Pair<String, String>>() // slot to baseUrl
     private val latestPreviewUrlBySlot = hashMapOf<String, String>() // persisted across rotation
+    private val inspectionViewImageIdBySlot = hashMapOf<String, Int>() // Store inspection_view_image.id by slot
     
     // UI elements for precheck progress
     private val slotProgressOverlays = hashMapOf<String, android.view.View>()
@@ -51,6 +56,10 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_inspection)
+
+        // Get inspection_id from intent
+        inspectionId = intent.getIntExtra("inspection_id", -1)
+        Log.d("InspectionActivity", "Inspection ID received: $inspectionId")
 
         // Setup toolbar
         val toolbar = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
@@ -92,6 +101,27 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
     override fun onResume() {
         super.onResume()
         Log.d("InspectionActivity", "=== ONRESUME CALLED ===")
+        
+        // Hide any loading overlays when returning to this activity
+        inspectionViews.forEach { inspectionView ->
+            val slot = "inspection_view_${inspectionView.id}"
+            val progressOverlay = slotProgressOverlays[slot]
+            val cameraIcon = slotCameraIcons[slot]
+            
+            // Only hide progress if there's no active processing
+            try {
+                val sharedPref = getSharedPreferences("inspection_data", MODE_PRIVATE)
+                val isProcessing = sharedPref.getBoolean("${slot}_processing", false)
+                
+                if (!isProcessing) {
+                    progressOverlay?.visibility = android.view.View.GONE
+                    cameraIcon?.visibility = android.view.View.VISIBLE
+                }
+            } catch (e: Exception) {
+                Log.e("InspectionActivity", "Error checking processing status: ${e.message}")
+            }
+        }
+        
         // Start continuous polling (minimal logic: only <slot>_processing)
         startPollingForProgressUpdates()
     }
@@ -141,11 +171,70 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
     private fun loadInspectionViews() {
         launch {
             try {
-                inspectionViews = withContext(Dispatchers.IO) {
-                    SupabaseClientProvider.getInspectionViews()
+                if (inspectionId != null && inspectionId!! > 0) {
+                    // Load slots from inspection-view-images table
+                    val result = InspectionRepository.getInspectionSlots(inspectionId!!)
+                    if (result.isSuccess) {
+                        inspectionSlots = result.getOrNull() ?: emptyList()
+                        Log.d("InspectionActivity", "Loaded ${inspectionSlots.size} inspection slots")
+                        
+                        // Extract unique inspection_view_ids
+                        val inspectionViewIds = inspectionSlots.map { it.inspectionViewId }.distinct()
+                        
+                        // Load the actual inspection views with descriptions
+                        val inspectionViewsResult = InspectionRepository.getInspectionViewsByIds(inspectionViewIds)
+                        if (inspectionViewsResult.isSuccess) {
+                            val actualInspectionViews = inspectionViewsResult.getOrNull() ?: emptyList()
+                            Log.d("InspectionActivity", "Loaded ${actualInspectionViews.size} inspection views")
+                            
+                            // Create a map for quick lookup
+                            val inspectionViewMap = actualInspectionViews.associateBy { it.id }
+                            
+                            // Map slots to inspection views using actual data
+                            inspectionViews = inspectionSlots.map { slot ->
+                                val view = inspectionViewMap[slot.inspectionViewId]
+                                view ?: InspectionView(
+                                    id = slot.inspectionViewId,
+                                    description = "Slot ${slot.id}",
+                                    camera_position = null,
+                                    created_at = slot.createdAt,
+                                    updated_at = slot.updatedAt
+                                )
+                            }
+                            
+                            // Store mapping of inspection_view_id to inspection_view_image_id for updating URLs
+                            inspectionSlots.forEach { slot ->
+                                val slotId = "inspection_view_${slot.inspectionViewId}"
+                                inspectionViewImageIdBySlot[slotId] = slot.id
+                                Log.d("InspectionActivity", "Stored mapping: $slotId -> inspection_view_image.id = ${slot.id}")
+                            }
+                            
+                            Log.d("InspectionActivity", "Mapped to ${inspectionViews.size} inspection views with descriptions")
+                        } else {
+                            Log.e("InspectionActivity", "Error loading inspection views: ${inspectionViewsResult.exceptionOrNull()?.message}")
+                            // Fallback to creating inspection views without descriptions
+                            inspectionViews = inspectionSlots.map { slot ->
+                                InspectionView(
+                                    id = slot.inspectionViewId,
+                                    description = "Slot ${slot.id}",
+                                    camera_position = null,
+                                    created_at = slot.createdAt,
+                                    updated_at = slot.updatedAt
+                                )
+                            }
+                        }
+                    } else {
+                        Log.e("InspectionActivity", "Error loading inspection slots: ${result.exceptionOrNull()?.message}")
+                        createFallbackSlots()
+                        return@launch
+                    }
+                } else {
+                    // Fallback: load from inspection_views table
+                    inspectionViews = withContext(Dispatchers.IO) {
+                        SupabaseClientProvider.getInspectionViews()
+                    }
+                    Log.d("InspectionActivity", "Loaded ${inspectionViews.size} inspection views (fallback)")
                 }
-                
-                Log.d("InspectionActivity", "Loaded ${inspectionViews.size} inspection views")
                 
                 // Crear los slots dinámicamente
                 createDynamicSlots()
@@ -188,6 +277,7 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
             slotLayout.setOnClickListener {
                 // Always go to detail view - with or without inspection data
                 val inspectionData = getInspectionDataForSlot(slotId)
+                val inspectionViewImageId = inspectionViewImageIdBySlot[slotId]
                 val intent = Intent(this, InspectionDetailActivity::class.java)
                 
                 if (inspectionData != null) {
@@ -201,6 +291,12 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                     intent.putExtra("inspectionViewDescription", inspectionView.description)
                     intent.putExtra("cameraPosition", inspectionView.camera_position)
                     Log.d("InspectionActivity", "Navigating to detail view with empty state for slot: $slotId")
+                }
+                
+                // Always pass the inspection_view_image.id if available
+                if (inspectionViewImageId != null) {
+                    intent.putExtra("inspectionViewImageId", inspectionViewImageId)
+                    Log.d("InspectionActivity", "Passing inspection_view_image.id: $inspectionViewImageId for slot: $slotId")
                 }
                 
                 startActivityForResult(intent, 2000 + requestCodeBySlot.getValue(slotId))
@@ -339,6 +435,14 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                     if (slot != null && estadoInspeccion != null) {
                         Log.d("InspectionActivity", "Updating slot status for: $slot -> $estadoInspeccion")
                         updateSlotStatusWithInspection(slot, estadoInspeccion)
+                        return
+                    }
+                } else if (action == "photo_uploaded") {
+                    val slot = data.getStringExtra("slot")
+                    if (slot != null) {
+                        Log.d("InspectionActivity", "Photo uploaded for slot: $slot, starting prechecks")
+                        // Prechecks were started in InspectionDetailActivity, they will run in background
+                        // and update status/comments when complete
                         return
                     }
                 }

@@ -179,6 +179,10 @@ object SupabaseClientProvider {
     }
 
     fun postJson(url: String, jsonBody: String): String {
+        return postJsonWithRetry(url, jsonBody, maxRetries = 3)
+    }
+    
+    private fun postJsonWithRetry(url: String, jsonBody: String, attempt: Int = 1, maxRetries: Int = 3): String {
         val media = "application/json; charset=utf-8".toMediaType()
         val body = RequestBody.create(media, jsonBody)
         val req = Request.Builder().url(url)
@@ -188,7 +192,7 @@ object SupabaseClientProvider {
             .post(body)
             .build()
         
-        android.util.Log.d("HttpPost", "Making POST request to: $url with timeout: 30s")
+        android.util.Log.d("HttpPost", "Making POST request to: $url with timeout: 30s (attempt $attempt/$maxRetries)")
         android.util.Log.d("HttpPost", "Request body: $jsonBody")
         
         precheckHttpClient.newCall(req).execute().use { resp ->
@@ -197,8 +201,23 @@ object SupabaseClientProvider {
             android.util.Log.d("HttpPost", "Response body: $respBody")
             
             if (!resp.isSuccessful) {
-                android.util.Log.e("HttpPost", "POST $url failed: ${resp.code} $respBody")
-                throw IllegalStateException("POST failed: ${resp.code} - $respBody")
+                // Retry on 500 errors if we haven't exceeded max retries
+                if (resp.code == 500 && attempt < maxRetries) {
+                    val delayMs = (1000 * Math.pow(2.0, (attempt - 1).toDouble())).toInt() // Exponential backoff: 1s, 2s, 4s
+                    android.util.Log.w("HttpPost", "Got 500 error on attempt $attempt/$maxRetries, retrying in ${delayMs}ms...")
+                    
+                    try {
+                        Thread.sleep(delayMs.toLong())
+                    } catch (e: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        android.util.Log.e("HttpPost", "Interrupted while waiting to retry")
+                    }
+                    
+                    return postJsonWithRetry(url, jsonBody, attempt + 1, maxRetries)
+                } else {
+                    android.util.Log.e("HttpPost", "POST $url failed: ${resp.code} $respBody")
+                    throw IllegalStateException("POST failed: ${resp.code} - $respBody")
+                }
             }
             return respBody
         }
