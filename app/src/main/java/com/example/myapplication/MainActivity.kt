@@ -368,20 +368,76 @@ class MainActivity : AppCompatActivity() {
     private fun setupNavigation() {
         // Inspection Button (now a MaterialCardView)
         findViewById<MaterialCardView?>(R.id.btn_inspection)?.setOnClickListener {
-            if (selectedVehicle == null) {
-                Toast.makeText(this, "Por favor selecciona un vehículo", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            
-            // Clear all SharedPreferences data before starting inspection
-            clearAllInspectionData()
-            
-            val intent = Intent(this@MainActivity, InspectionActivity::class.java)
-            intent.putExtra("vehicle_id", selectedVehicle?.id)
-            intent.putExtra("vehicle_patente", selectedVehicle?.displayPlate())
-            startActivity(intent)
+            startInspectionProcess()
         }
     }
+    
+    private fun startInspectionProcess() {
+        // Validar requisitos antes de iniciar inspección
+        val validationResult = validateInspectionRequirements()
+        if (!validationResult.isValid) {
+            Toast.makeText(this, validationResult.errorMessage, Toast.LENGTH_LONG).show()
+            return
+        }
+        
+        // Mostrar loader
+        showLoadingScreen()
+        
+        lifecycleScope.launch {
+            try {
+                Log.d("MainActivity", "Creating inspection for quote: ${quote?.id}")
+                
+                // Llamar a la API para crear la inspección
+                val result = InspectionRepository.createInspection(quote!!.id!!)
+                
+                if (result.isSuccess) {
+                    Log.d("MainActivity", "Inspection created successfully")
+                    
+                    // Clear all SharedPreferences data before starting inspection
+                    clearAllInspectionData()
+                    
+                    // Navegar a la actividad de inspección
+                    val intent = Intent(this@MainActivity, InspectionActivity::class.java)
+                    intent.putExtra("vehicle_id", selectedVehicle?.id)
+                    intent.putExtra("vehicle_patente", selectedVehicle?.displayPlate())
+                    startActivity(intent)
+                } else {
+                    Log.e("MainActivity", "Error creating inspection: ${result.exceptionOrNull()?.message}")
+                    hideLoadingScreen()
+                    val errorMessage = result.exceptionOrNull()?.message ?: "Error desconocido al crear la inspección"
+                    Toast.makeText(this@MainActivity, "Error: $errorMessage", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                Log.e("MainActivity", "Error in inspection process: ${e.message}", e)
+                hideLoadingScreen()
+                Toast.makeText(this@MainActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    
+    private fun validateInspectionRequirements(): ValidationResult {
+        // Verificar que hay datos del asegurado
+        if (people == null) {
+            return ValidationResult(false, "Debes completar tus datos personales antes de iniciar la inspección")
+        }
+        
+        // Verificar que hay un vehículo seleccionado
+        if (selectedVehicle == null) {
+            return ValidationResult(false, "Debes seleccionar un vehículo antes de iniciar la inspección")
+        }
+        
+        // Verificar que hay una cotización
+        if (quote == null || quote?.id == null) {
+            return ValidationResult(false, "Debes tener una cotización válida antes de iniciar la inspección")
+        }
+        
+        return ValidationResult(true, "")
+    }
+    
+    data class ValidationResult(
+        val isValid: Boolean,
+        val errorMessage: String
+    )
     
     private fun clearAllInspectionData() {
         try {

@@ -17,24 +17,30 @@ object VehicleRepository {
         try {
             android.util.Log.d("VehicleRepository", "Fetching vehicles for user: $userId")
             
-            val url = "https://irftadijrzslfwwelphb.supabase.co/rest/v1/vehicles?user_id=eq.$userId"
+            val url = "https://irftadijrzslfwwelphb.supabase.co/functions/v1/get-vehicles"
             
-            val request = okhttp3.Request.Builder()
+            // Obtener el access token del SessionManager
+            val accessToken = SessionManager.getCurrentAccessToken()
+            if (accessToken.isNullOrEmpty()) {
+                android.util.Log.e("VehicleRepository", "No access token available")
+                return@withContext emptyList()
+            }
+            
+            val request = Request.Builder()
                 .url(url)
-                .addHeader("Authorization", "Bearer ${BuildConfig.SUPABASE_ANON_KEY}")
-                .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
-                .addHeader("Accept", "application/json")
-                .get()
+                .addHeader("Authorization", "Bearer $accessToken")
+                .addHeader("Content-Type", "application/json")
+                .post("{}".toRequestBody("application/json".toMediaType()))
                 .build()
             
             httpClient.newCall(request).execute().use { response ->
-                val responseBody = response.body?.string() ?: "[]"
+                val responseBody = response.body?.string() ?: "{}"
                 android.util.Log.d("VehicleRepository", "Response: $responseBody")
                 
                 if (response.isSuccessful) {
-                    val vehicles = json.decodeFromString<List<Vehicle>>(responseBody)
-                    android.util.Log.d("VehicleRepository", "Found ${vehicles.size} vehicles")
-                    vehicles
+                    val getVehiclesResponse = json.decodeFromString<GetVehiclesResponse>(responseBody)
+                    android.util.Log.d("VehicleRepository", "Found ${getVehiclesResponse.vehicles.size} vehicles")
+                    getVehiclesResponse.vehicles
                 } else {
                     android.util.Log.e("VehicleRepository", "Error: ${response.code}")
                     emptyList()
