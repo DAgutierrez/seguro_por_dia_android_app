@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import com.bumptech.glide.load.engine.GlideException
 import com.bumptech.glide.load.DataSource
 import android.graphics.drawable.Drawable
+import android.widget.Toast
 import kotlinx.coroutines.delay
 
 // Simple data class for inspection data
@@ -42,12 +43,14 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
     private val pendingPreviewLoads = mutableListOf<Pair<String, String>>() // slot to baseUrl
     private val latestPreviewUrlBySlot = hashMapOf<String, String>() // persisted across rotation
     private val inspectionViewImageIdBySlot = hashMapOf<String, Int>() // Store inspection_view_image.id by slot
+    private val slotImageUrlBySlot = hashMapOf<String, String>() // Store image_url from inspection-view-images by slot
     
     // UI elements for precheck progress
     private val slotProgressOverlays = hashMapOf<String, android.view.View>()
     private val slotStatusTexts = hashMapOf<String, TextView>()
     private val slotStatusNormalTexts = hashMapOf<String, TextView>()
     private val slotCameraIcons = hashMapOf<String, android.view.View>()
+    private val slotRetryButtons = hashMapOf<String, com.google.android.material.button.MaterialButton>()
     
     // Polling for progress updates
     private var progressPollingHandler: android.os.Handler? = null
@@ -83,7 +86,6 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
         }
 
         loadInspectionViews()
-        loadExistingInspectionData()
         
         // Check for any processing in progress when returning from detail view
         checkForProcessingInProgress()
@@ -266,6 +268,7 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
             val statusText = slotLayout.findViewById<TextView>(R.id.slot_status)
             val statusNormalText = slotLayout.findViewById<TextView>(R.id.slot_status_normal)
             val cameraIcon = slotLayout.findViewById<android.view.View>(R.id.slot_camera_icon)
+            val retryButton = slotLayout.findViewById<com.google.android.material.button.MaterialButton>(R.id.slot_retry_button)
             
             titleView.text = inspectionView.description
             previews[slotId] = imageView
@@ -273,6 +276,12 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
             slotStatusTexts[slotId] = statusText
             slotStatusNormalTexts[slotId] = statusNormalText
             slotCameraIcons[slotId] = cameraIcon
+            slotRetryButtons[slotId] = retryButton
+            
+            // Set up retry button click listener
+            retryButton.setOnClickListener {
+                handleRetryForSlot(slotId)
+            }
             
             slotLayout.setOnClickListener {
                 // Always go to detail view - with or without inspection data
@@ -327,6 +336,9 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                 }
             }
         }
+        
+        // Load images from database after slots are created
+        loadExistingInspectionData()
     }
 
     private fun createFallbackSlots() {
@@ -427,6 +439,8 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                     if (slot != null) {
                         Log.d("InspectionActivity", "Clearing slot data for: $slot")
                         clearSlotData(slot)
+                        // Reload from API to avoid desync
+                        loadInspectionViews()
                         return
                     }
                 } else if (action == "update_slot_status") {
@@ -435,6 +449,8 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                     if (slot != null && estadoInspeccion != null) {
                         Log.d("InspectionActivity", "Updating slot status for: $slot -> $estadoInspeccion")
                         updateSlotStatusWithInspection(slot, estadoInspeccion)
+                        // Reload from API to avoid desync
+                        loadInspectionViews()
                         return
                     }
                 } else if (action == "photo_uploaded") {
@@ -443,9 +459,14 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                         Log.d("InspectionActivity", "Photo uploaded for slot: $slot, starting prechecks")
                         // Prechecks were started in InspectionDetailActivity, they will run in background
                         // and update status/comments when complete
+                        // Reload from API to reflect latest records
+                        loadInspectionViews()
                         return
                     }
                 }
+
+                // Final safeguard: refresh from API after returning from capture
+                loadInspectionViews()
             }
             
             // All camera captures now go to detail view
@@ -472,6 +493,9 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                 
                 // persist latest preview URL for this slot
                 latestPreviewUrlBySlot[slot] = baseUrl
+                
+                // Store the image URL for retry functionality
+                slotImageUrlBySlot[slot] = baseUrl
 
                 val target = previews[slot]
                 if (target == null) {
@@ -653,28 +677,48 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
 
     private fun loadExistingInspectionData() {
         try {
-            val sharedPref = getSharedPreferences("inspection_data", android.content.Context.MODE_PRIVATE)
-            
-            // Load inspection data for each slot
-            inspectionViews.forEach { inspectionView ->
-                val slot = "inspection_view_${inspectionView.id}"
+            // Load from database for each slot
+            inspectionSlots.forEach { slot ->
+                val slotId = "inspection_view_${slot.inspectionViewId}"
                 
-                val imageUrl = sharedPref.getString("${slot}_imageUrl", "")
-                val estadoInspeccion = sharedPref.getString("${slot}_estadoInspeccion", "")
+                // Get image_url from inspection-view-images table
+                val imageUrl = slot.imageUrl
                 
-                if (!imageUrl.isNullOrEmpty() && !estadoInspeccion.isNullOrEmpty()) {
-                    // Update UI for this slot
-                    updateSlotStatusWithInspection(slot, estadoInspeccion)
-                    
-                    // Load image if not already loaded
-                    previews[slot]?.let { imageView ->
-                        if (latestPreviewUrlBySlot[slot] != imageUrl) {
-                            latestPreviewUrlBySlot[slot] = imageUrl
-                            loadImageWithRetry(imageView, imageUrl)
-                        }
+                // Store the image URL for this slot
+                if (!imageUrl.isNullOrEmpty()) {
+                    slotImageUrlBySlot[slotId] = imageUrl
+                }
+                
+                // Get status from database or SharedPreferences as fallback
+                val sharedPref = getSharedPreferences("inspection_data", android.content.Context.MODE_PRIVATE)
+                val estadoInspeccion = slot.status ?: sharedPref.getString("${slotId}_estadoInspeccion", "")
+                
+                Log.d("InspectionActivity", "Loading slot: $slotId, imageUrl from DB: $imageUrl, estado: $estadoInspeccion")
+                
+                // Check if we have the preview ImageView available
+                val imageView = previews[slotId]
+                if (imageView == null) {
+                    Log.w("InspectionActivity", "Preview ImageView not found for slot: $slotId, skipping")
+                    return@forEach
+                }
+                
+                if (!imageUrl.isNullOrEmpty()) {
+                    // Only load if URL is different from current
+                    if (latestPreviewUrlBySlot[slotId] != imageUrl) {
+                        latestPreviewUrlBySlot[slotId] = imageUrl
+                        loadImageWithRetry(imageView, imageUrl)
+                        Log.d("InspectionActivity", "Loaded image from database for slot: $slotId")
+                    } else {
+                        Log.d("InspectionActivity", "Image already loaded for slot: $slotId")
                     }
-                    
-                    Log.d("InspectionActivity", "Loaded existing inspection data for slot: $slot, estado: $estadoInspeccion")
+                } else {
+                    Log.d("InspectionActivity", "No image URL found for slot: $slotId")
+                }
+                
+                if (!estadoInspeccion.isNullOrEmpty()) {
+                    // Update UI status for this slot
+                    updateSlotStatusWithInspection(slotId, estadoInspeccion)
+                    Log.d("InspectionActivity", "Loaded existing status for slot: $slotId, estado: $estadoInspeccion")
                 }
             }
         } catch (e: Exception) {
@@ -1056,8 +1100,133 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
             
             Log.d("InspectionActivityPolling", "=== POLLING CYCLE END ===")
             
+            // Check for server overload errors
+            checkForServerOverloadErrors()
+            
         } catch (e: Exception) {
             Log.e("InspectionActivity", "Error polling for progress updates: ${e.message}", e)
+        }
+    }
+    
+    private fun checkForServerOverloadErrors() {
+        try {
+            val sharedPref = getSharedPreferences("inspection_data", android.content.Context.MODE_PRIVATE)
+            inspectionViews.forEach { inspectionView ->
+                val slot = "inspection_view_${inspectionView.id}"
+                
+                // Check if there's a server overload error for this slot
+                val status = sharedPref.getString("${slot}_status", "")
+                val comments = sharedPref.getString("${slot}_comentariosInspeccion", "")
+                
+                if (status == "ERROR" || (comments?.contains("Sobrecarga") == true)) {
+                    showRetryButtonForSlot(slot)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("InspectionActivity", "Error checking for server overload: ${e.message}")
+        }
+    }
+    
+    private fun showRetryButtonForSlot(slot: String) {
+        try {
+            val retryButton = slotRetryButtons[slot]
+            val cameraIcon = slotCameraIcons[slot]
+            val progressOverlay = slotProgressOverlays[slot]
+            val statusText = slotStatusTexts[slot]
+            
+            retryButton?.visibility = android.view.View.VISIBLE
+            cameraIcon?.visibility = android.view.View.GONE
+            progressOverlay?.visibility = android.view.View.GONE
+            statusText?.visibility = android.view.View.GONE
+            
+            // Update status text to show error
+            slotStatusNormalTexts[slot]?.text = "Error: Sobrecarga del servidor"
+            slotStatusNormalTexts[slot]?.setTextColor(0xFFF44336.toInt())
+            
+            Log.d("InspectionActivity", "Showing retry button for slot: $slot")
+        } catch (e: Exception) {
+            Log.e("InspectionActivity", "Error showing retry button: ${e.message}")
+        }
+    }
+    
+    private fun handleRetryForSlot(slot: String) {
+        try {
+            Log.d("InspectionActivity", "Retrying slot: $slot with same image")
+            
+            // Hide retry button
+            val retryButton = slotRetryButtons[slot]
+            retryButton?.visibility = android.view.View.GONE
+            
+            // Show progress overlay
+            val progressOverlay = slotProgressOverlays[slot]
+            val statusText = slotStatusTexts[slot]
+            progressOverlay?.visibility = android.view.View.VISIBLE
+            statusText?.text = "Reintentando..."
+            statusText?.setTextColor(0xFF1976D2.toInt())
+            
+            // Hide camera icon
+            val cameraIcon = slotCameraIcons[slot]
+            cameraIcon?.visibility = android.view.View.GONE
+            
+            // Get the uploaded image URL from inspection-view-images (same as used for preview)
+            val fullImageUrl = slotImageUrlBySlot[slot]
+            
+            if (fullImageUrl.isNullOrEmpty()) {
+                Log.e("InspectionActivity", "No image URL found for slot: $slot in slotImageUrlBySlot, cannot retry")
+                Toast.makeText(this, "No se encontró la imagen para reintentar", Toast.LENGTH_SHORT).show()
+                return  
+            }
+            
+            // Convert full URL to storage path (relative path)
+            val imageUrl = com.example.myapplication.SupabaseClientProvider.storagePathFromPublicUrl(fullImageUrl)
+            
+            Log.d("InspectionActivity", "Using image from inspection-view-images for slot $slot")
+            Log.d("InspectionActivity", "Full URL: $fullImageUrl")
+            Log.d("InspectionActivity", "Storage path: $imageUrl")
+            
+            // Get inspection details
+            val inspectionView = inspectionViews.find { "inspection_view_${it.id}" == slot }
+            if (inspectionView == null) {
+                Log.e("InspectionActivity", "No inspection view found for slot: $slot")
+                return
+            }
+            
+            val inspectionViewImageId = inspectionViewImageIdBySlot[slot]
+            if (inspectionViewImageId == null) {
+                Log.e("InspectionActivity", "No inspection view image ID found for slot: $slot")
+                return
+            }
+            
+            // Clear error state
+            val sharedPref = getSharedPreferences("inspection_data", android.content.Context.MODE_PRIVATE)
+            val editor = sharedPref.edit()
+            editor.remove("${slot}_status")
+            editor.remove("${slot}_comentariosInspeccion")
+            editor.remove("${slot}_estadoInspeccion")
+            editor.apply()
+            
+            // Restart prechecks with the same image
+            launch {
+                try {
+                    // Navigate to InspectionDetailActivity to restart prechecks
+                    val intent = Intent(this@InspectionActivity, InspectionDetailActivity::class.java)
+                    intent.putExtra("slot", slot)
+                    intent.putExtra("inspectionViewId", inspectionView.id)
+                    intent.putExtra("inspectionViewDescription", inspectionView.description)
+                    intent.putExtra("cameraPosition", inspectionView.camera_position)
+                    intent.putExtra("inspectionViewImageId", inspectionViewImageId)
+                    
+                    // Pass the existing image URL to restart prechecks
+                    intent.putExtra("retryImageUrl", imageUrl)
+                    
+                    startActivityForResult(intent, 2000 + requestCodeBySlot[slot]!!)
+                } catch (e: Exception) {
+                    Log.e("InspectionActivity", "Error launching retry: ${e.message}")
+                }
+            }
+            
+        } catch (e: Exception) {
+            Log.e("InspectionActivity", "Error handling retry: ${e.message}")
         }
     }
 }

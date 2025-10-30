@@ -13,12 +13,15 @@ import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import com.example.myapplication.BuildConfig
 
 class InspectionDetailActivity : AppCompatActivity() {
     
     private lateinit var imageView: ImageView
     private lateinit var estadoTextView: TextView
     private lateinit var comentariosTextView: TextView
+    private lateinit var damagesListContainer: android.widget.LinearLayout
+    private lateinit var damagesCard: com.google.android.material.card.MaterialCardView
     private lateinit var retakePhotoButton: MaterialButton
     private var inspectionData: InspectionData? = null
     
@@ -39,29 +42,140 @@ class InspectionDetailActivity : AppCompatActivity() {
         estadoTextView = findViewById(R.id.estado_inspeccion)
         comentariosTextView = findViewById(R.id.comentarios_inspeccion)
         retakePhotoButton = findViewById(R.id.retake_photo_button)
+        damagesListContainer = findViewById(R.id.damages_list_container)
+        damagesCard = findViewById(R.id.damages_card)
+
+        // Hide damages section by default until data is fetched
+        damagesCard.visibility = android.view.View.GONE
         
         // Get inspection data from intent
         inspectionData = intent.getSerializableExtra("inspectionData") as? InspectionData
         val isProcessing = intent.getBooleanExtra("isProcessing", false)
         val storagePath = intent.getStringExtra("storagePath")
         val uploadedPublicUrl = intent.getStringExtra("uploadedPublicUrl")
+        val retryImageUrl = intent.getStringExtra("retryImageUrl")
+        
+        // Check if this is a retry with the same image
+        if (!retryImageUrl.isNullOrEmpty()) {
+            val slot = intent.getStringExtra("slot")
+            val inspectionViewId = intent.getIntExtra("inspectionViewId", -1)
+            val inspectionViewImageId = intent.getIntExtra("inspectionViewImageId", -1)
+            
+            if (slot != null && inspectionViewId > 0) {
+                restartPrechecksWithSameImage(slot, retryImageUrl, inspectionViewId, inspectionViewImageId)
+                return
+            }
+        }
         
         if (inspectionData != null) {
-            // Has inspection data
+            // If processing, keep processing flow
             if (isProcessing) {
                 loadInspectionDataProcessing(inspectionData!!, storagePath, uploadedPublicUrl)
             } else {
-                loadInspectionData(inspectionData!!)
+                // Always load detail from DB for cleanliness
+                val slot = inspectionData!!.slot
+                val inspectionViewImageId = intent.getIntExtra("inspectionViewImageId", inspectionData!!.inspectionViewImageId)
+                if (inspectionViewImageId > 0) {
+                    Log.d("InspectionDetailActivity", "Loading detail from DB for slot=$slot, id=$inspectionViewImageId")
+                    loadInspectionDataFromDatabase(inspectionViewImageId, slot)
+                    loadDamages(inspectionViewImageId)
+                } else {
+                    Log.d("InspectionDetailActivity", "No inspectionViewImageId available, falling back to state handlers")
+                    if (hasProcessingInProgress(slot)) {
+                        restoreProcessingState(slot)
+                    } else {
+                        loadEmptyState()
+                    }
+                }
                 setupRetakeButton()
             }
         } else {
-            // Empty state - no inspection data, but check if there's processing in progress
+            // Try to load from database if not in SharedPreferences
             val slot = intent.getStringExtra("slot")
-            if (slot != null && hasProcessingInProgress(slot)) {
-                // There's processing in progress, restore the processing state
-                restoreProcessingState(slot)
+            Log.d("InspectionDetailActivity", slot.toString())
+            val inspectionViewImageId = intent.getIntExtra("inspectionViewImageId", -1)
+            
+            if (slot != null) {
+                // Try to load from database first
+                Log.d("InspectionDetailActivity", "InspectionDetailActivity"+ inspectionViewImageId.toString())
+                if (inspectionViewImageId > 0) {
+                    Log.d("InspectionDetailActivity", "Load Damages 2")
+                    loadInspectionDataFromDatabase(inspectionViewImageId, slot)
+                    loadDamages(inspectionViewImageId)
+                } else if (hasProcessingInProgress(slot)) {
+                    // There's processing in progress, restore the processing state
+                    restoreProcessingState(slot)
+                } else {
+                    loadEmptyState()
+                }
             } else {
                 loadEmptyState()
+            }
+        }
+    }
+
+    private fun loadDamages(inspectionViewImageId: Int) {
+        lifecycleScope.launch {
+            try {
+                val result = InspectionRepository.getInspectionViewImageDamages(inspectionViewImageId)
+                if (result.isSuccess) {
+                    val damages = result.getOrNull().orEmpty()
+                    damagesListContainer.removeAllViews()
+                    if (damages.isNotEmpty()) {
+                        damages.forEach { d ->
+                            val itemLayout = android.widget.LinearLayout(this@InspectionDetailActivity).apply {
+                                orientation = android.widget.LinearLayout.VERTICAL
+                                setPadding(0, 12, 0, 12)
+                            }
+
+                            fun addRow(title: String, value: String) {
+                                val row = android.widget.LinearLayout(this@InspectionDetailActivity).apply {
+                                    orientation = android.widget.LinearLayout.HORIZONTAL
+                                }
+                                val titleView = android.widget.TextView(this@InspectionDetailActivity).apply {
+                                    text = title
+                                    setTextColor(resources.getColor(R.color.text_primary, theme))
+                                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                                }
+                                val valueView = android.widget.TextView(this@InspectionDetailActivity).apply {
+                                    text = value
+                                    setTextColor(resources.getColor(R.color.text_secondary, theme))
+                                    setPadding(12, 0, 0, 0)
+                                }
+                                row.addView(titleView)
+                                row.addView(valueView)
+                                itemLayout.addView(row)
+                            }
+
+                            val part = d.part?.takeIf { it.isNotBlank() } ?: "Desconocida"
+                            val desc = d.description?.takeIf { it.isNotBlank() } ?: "Sin descripción"
+                            val sev = d.severity?.takeIf { it.isNotBlank() } ?: "N/D"
+
+                            addRow("Parte: ", part)
+                            addRow("Descripción: ", desc)
+                            addRow("Severidad: ", sev)
+
+                            val divider = android.view.View(this@InspectionDetailActivity).apply {
+                                setBackgroundColor(0xFFE0E0E0.toInt())
+                                layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1).apply {
+                                    topMargin = 12
+                                }
+                            }
+
+                            damagesListContainer.addView(itemLayout)
+                            damagesListContainer.addView(divider)
+                        }
+                        damagesCard.visibility = android.view.View.VISIBLE
+                    } else {
+                        damagesCard.visibility = android.view.View.GONE
+                    }
+                } else {
+                    android.util.Log.e("InspectionDetailActivity", "Failed to fetch damages: ${result.exceptionOrNull()?.message}")
+                    damagesCard.visibility = android.view.View.GONE
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("InspectionDetailActivity", "Error loading damages: ${e.message}", e)
+                damagesCard.visibility = android.view.View.GONE
             }
         }
     }
@@ -466,36 +580,94 @@ class InspectionDetailActivity : AppCompatActivity() {
                     val bodyJson = org.json.JSONObject().apply {
                         put("imageUrl", storagePath)
                         put("responseValue", p.responseValue)
+                        put("inspection_view_image_id", inspectionViewImageId)
                     }.toString()
                     
                     var responseText: String? = null
+                    
+                    // Try primary API first (with 3 retries internally)
                     try {
+                        Log.d("InspectionDetailActivity", "Trying primary API: ${p.url}")
                         responseText = com.example.myapplication.SupabaseClientProvider.postJson(p.url, bodyJson)
+                        Log.d("InspectionDetailActivity", "Primary API succeeded")
                     } catch (e: Exception) {
                         // Check if it's a server error after all retries
                         if (e.message?.contains("500") == true || e.message?.contains("POST failed") == true) {
-                            Log.e("InspectionDetailActivity", "Server overload error: ${e.message}")
-                            runOnUiThread {
-                                android.widget.Toast.makeText(
-                                    this@InspectionDetailActivity,
-                                    "Sobrecarga del servidor",
-                                    android.widget.Toast.LENGTH_LONG
-                                ).show()
-                                
-                                // Show error state
-                                estadoTextView.text = "Error en validación"
-                                estadoTextView.setTextColor(0xFFF44336.toInt())
-                                comentariosTextView.text = "Error en validación: Sobrecarga del servidor"
-                                comentariosTextView.setTextColor(0xFFF44336.toInt())
-                                retakePhotoButton.visibility = android.view.View.VISIBLE
-                                setupRetakeButton()
-                                
-                                // Clear progress
-                                clearProgressFromSharedPrefs(slot)
-                                clearProcessingStateFromSharedPrefs(slot)
+                            Log.e("InspectionDetailActivity", "Primary API failed after 3 retries: ${e.message}")
+                            
+                            // Try fallback API if available
+                            if (!p.retryApiUrl.isNullOrEmpty()) {
+                                try {
+                                    Log.d("InspectionDetailActivity", "Trying fallback API: ${p.retryApiUrl}")
+                                    responseText = com.example.myapplication.SupabaseClientProvider.postJson(p.retryApiUrl, bodyJson)
+                                    Log.d("InspectionDetailActivity", "Fallback API succeeded")
+                                } catch (fallbackException: Exception) {
+                                    Log.e("InspectionDetailActivity", "Fallback API also failed: ${fallbackException.message}")
+                                    // Both APIs failed, show error
+                                    runOnUiThread {
+                                        android.widget.Toast.makeText(
+                                            this@InspectionDetailActivity,
+                                            "Sobrecarga del servidor",
+                                            android.widget.Toast.LENGTH_LONG
+                                        ).show()
+                                        
+                                        // Show error state
+                                        estadoTextView.text = "Error en validación"
+                                        estadoTextView.setTextColor(0xFFF44336.toInt())
+                                        comentariosTextView.text = "Error en validación: Sobrecarga del servidor"
+                                        comentariosTextView.setTextColor(0xFFF44336.toInt())
+                                        retakePhotoButton.visibility = android.view.View.VISIBLE
+                                        setupRetakeButton()
+                                        
+                                        // Save error state to SharedPreferences for InspectionActivity to detect
+                                        val sharedPref = getSharedPreferences("inspection_data", android.content.Context.MODE_PRIVATE)
+                                        val editor = sharedPref.edit()
+                                        editor.putString("${slot}_status", "ERROR")
+                                        editor.putString("${slot}_comentariosInspeccion", "Sobrecarga del servidor")
+                                        editor.apply()
+                                        
+                                        // Clear progress
+                                        clearProgressFromSharedPrefs(slot)
+                                        clearProcessingStateFromSharedPrefs(slot)
+                                    }
+                                    return@launch
+                                }
+                            } else {
+                                // No fallback API, show error
+                                Log.e("InspectionDetailActivity", "Primary API failed and no fallback API available")
+                                runOnUiThread {
+                                    android.widget.Toast.makeText(
+                                        this@InspectionDetailActivity,
+                                        "Sobrecarga del servidor",
+                                        android.widget.Toast.LENGTH_LONG
+                                    ).show()
+                                    
+                                    // Show error state
+                                    estadoTextView.text = "Error en validación"
+                                    estadoTextView.setTextColor(0xFFF44336.toInt())
+                                    comentariosTextView.text = "Error en validación: Sobrecarga del servidor"
+                                    comentariosTextView.setTextColor(0xFFF44336.toInt())
+                                    retakePhotoButton.visibility = android.view.View.VISIBLE
+                                    setupRetakeButton()
+                                    
+                                    // Save error state to SharedPreferences for InspectionActivity to detect
+                                    val sharedPref = getSharedPreferences("inspection_data", android.content.Context.MODE_PRIVATE)
+                                    val editor = sharedPref.edit()
+                                    editor.putString("${slot}_status", "ERROR")
+                                    editor.putString("${slot}_comentariosInspeccion", "Sobrecarga del servidor")
+                                    editor.apply()
+                                    
+                                    // Clear progress
+                                    clearProgressFromSharedPrefs(slot)
+                                    clearProcessingStateFromSharedPrefs(slot)
+                                }
+                                return@launch
                             }
+                        } else {
+                            // Some other error (not a server overload)
+                            Log.e("InspectionDetailActivity", "Unexpected error in precheck: ${e.message}")
+                            return@launch
                         }
-                        return@launch
                     }
                     
                     if (responseText == null) {
@@ -1116,6 +1288,152 @@ class InspectionDetailActivity : AppCompatActivity() {
         } catch (e: Exception) {
             Log.e("InspectionDetailActivity", "Error restoring processing state: ${e.message}")
             loadEmptyState()
+        }
+    }
+    
+    private fun loadInspectionDataFromDatabase(inspectionViewImageId: Int, slot: String) {
+        lifecycleScope.launch {
+            try {
+                Log.d("InspectionDetailActivity", "Loading inspection data from database for inspectionViewImageId: $inspectionViewImageId, slot: $slot")
+                
+                // Fetch the inspection view image from database
+                val url = "${BuildConfig.SUPABASE_URL.trimEnd('/')}/rest/v1/inspection-view-images?id=eq.$inspectionViewImageId"
+                
+                val accessToken = SessionManager.getCurrentAccessToken()
+                if (accessToken.isNullOrEmpty()) {
+                    Log.e("InspectionDetailActivity", "No access token available")
+                    loadEmptyState()
+                    return@launch
+                }
+                
+                val request = okhttp3.Request.Builder()
+                    .url(url)
+                    .addHeader("Authorization", "Bearer $accessToken")
+                    .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                    .addHeader("Accept", "application/json")
+                    .get()
+                    .build()
+                
+                val httpClient = okhttp3.OkHttpClient()
+                val (code, responseBody, wasSuccessful) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    httpClient.newCall(request).execute().use { resp ->
+                        Triple(resp.code, resp.body?.string(), resp.isSuccessful)
+                    }
+                }
+                
+                if (wasSuccessful) {
+                    val body = responseBody ?: ""
+                    Log.d("InspectionDetailActivity", "Response from database (code=$code): ${body.take(500)}")
+                    val trimmed = body.trim()
+                    if (trimmed.isEmpty() || trimmed == "[]") {
+                        Log.d("InspectionDetailActivity", "No records found for inspectionViewImageId=$inspectionViewImageId")
+                    } else if (trimmed.startsWith("[")) {
+                        try {
+                            val jsonArray = org.json.JSONArray(trimmed)
+                            if (jsonArray.length() > 0) {
+                                val slotData = jsonArray.getJSONObject(0)
+                                val imageUrl = slotData.optString("image_url", "")
+                                val status = slotData.optString("status", "")
+                                val comments = slotData.optString("comments", "")
+                                val inspectionViewId = slotData.optInt("inspection_view_id", 0)
+                                
+                                Log.d("InspectionDetailActivity", "Loaded from DB - imageUrl: $imageUrl, status: $status, comments: $comments")
+                                
+                                if (imageUrl.isNotEmpty() && status.isNotEmpty()) {
+                                    val inspectionDataObj = InspectionData(
+                                        imageUrl = imageUrl,
+                                        estadoInspeccion = status,
+                                        comentariosInspeccion = comments,
+                                        inspectionViewId = inspectionViewId,
+                                        timestamp = System.currentTimeMillis(),
+                                        slot = slot,
+                                        inspectionViewImageId = inspectionViewImageId
+                                    )
+                                    runOnUiThread {
+                                        loadInspectionData(inspectionDataObj)
+                                        setupRetakeButton()
+                                    }
+                                    return@launch
+                                }
+                            }
+                        } catch (pe: Exception) {
+                            Log.e("InspectionDetailActivity", "Parse error for DB response: ${pe.message}")
+                        }
+                    } else {
+                        Log.w("InspectionDetailActivity", "Unexpected DB response format: ${trimmed.take(200)}")
+                    }
+                } else {
+                    Log.e("InspectionDetailActivity", "Error fetching from database: $code - ${responseBody ?: "(no body)"}")
+                }
+                
+                // If we didn't load from database, fall back to empty state or processing state
+                runOnUiThread {
+                    if (hasProcessingInProgress(slot)) {
+                        restoreProcessingState(slot)
+                    } else {
+                        loadEmptyState()
+                    }
+                }
+                
+            } catch (e: Exception) {
+                Log.e("InspectionDetailActivity", "Error loading from database: ${e.message}", e)
+                runOnUiThread {
+                    if (hasProcessingInProgress(slot)) {
+                        restoreProcessingState(slot)
+                    } else {
+                        loadEmptyState()
+                    }
+                }
+            }
+        }
+    }
+    
+    private fun restartPrechecksWithSameImage(slot: String, imageUrl: String, inspectionViewId: Int, inspectionViewImageId: Int) {
+        try {
+            Log.d("InspectionDetailActivity", "Restarting prechecks with same image for slot: $slot")
+            
+            // Convert storage path to full URL for displaying the image
+            val fullImageUrl = if (imageUrl.startsWith("http")) {
+                imageUrl
+            } else {
+                BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/public/inspection-images/$imageUrl"
+            }
+            
+            Log.d("InspectionDetailActivity", "Using storage path: $imageUrl")
+            Log.d("InspectionDetailActivity", "Full URL for display: $fullImageUrl")
+            
+            // Set title
+            supportActionBar?.title = "Reintentando Inspección"
+            
+            // Load the same image using full URL
+            Glide.with(this)
+                .load(fullImageUrl)
+                .diskCacheStrategy(DiskCacheStrategy.NONE)
+                .skipMemoryCache(true)
+                .error(R.drawable.ic_camera_placeholder)
+                .placeholder(R.drawable.ic_camera_placeholder)
+                .into(imageView)
+            
+            // Show processing status
+            estadoTextView.text = "Reintentando..."
+            estadoTextView.setTextColor(0xFF1976D2.toInt())
+            comentariosTextView.text = "Ejecutando validaciones en background..."
+            comentariosTextView.setTextColor(0xFF1976D2.toInt())
+            
+            // Hide retake button during processing
+            retakePhotoButton.visibility = android.view.View.GONE
+            
+            // Save processing state with full URL
+            saveProcessingStateToSharedPrefs(slot, fullImageUrl, inspectionViewId)
+            
+            // Start prechecks in background with storage path (not full URL)
+            // startPrechecksInBackground expects: (slot, storagePath, uploadedPublicUrl, inspectionViewId)
+            startPrechecksInBackground(slot, imageUrl, fullImageUrl, inspectionViewId)
+            
+            Log.d("InspectionDetailActivity", "Started prechecks retry for slot: $slot with storage path: $imageUrl")
+            
+        } catch (e: Exception) {
+            Log.e("InspectionDetailActivity", "Error restarting prechecks: ${e.message}", e)
         }
     }
 }

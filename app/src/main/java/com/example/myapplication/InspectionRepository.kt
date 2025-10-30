@@ -55,6 +55,82 @@ object InspectionRepository {
         }
     }
     
+    suspend fun getLatestInspectionViewImageByViewId(inspectionViewId: Int): Result<InspectionViewImage?> = withContext(Dispatchers.IO) {
+        try {
+            android.util.Log.d("InspectionRepository", "Getting latest inspection-view-image for inspection_view_id=$inspectionViewId")
+            val base = BuildConfig.SUPABASE_URL.trimEnd('/') + "/rest/v1/inspection-view-images"
+            val url = "$base?inspection_view_id=eq.$inspectionViewId&order=created_at.desc&limit=1"
+
+            val accessToken = SessionManager.getCurrentAccessToken()
+            if (accessToken.isNullOrEmpty()) {
+                android.util.Log.e("InspectionRepository", "No access token available")
+                return@withContext Result.failure(Exception("No access token available"))
+            }
+
+            val request = Request.Builder()
+                .url(url)
+                .addHeader("Authorization", "Bearer $accessToken")
+                .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                .addHeader("Accept", "application/json")
+                .get()
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                val responseBody = response.body?.string() ?: "[]"
+                android.util.Log.d("InspectionRepository", "Latest image response: $responseBody")
+
+                if (response.isSuccessful) {
+                    val list = json.decodeFromString<List<InspectionViewImage>>(responseBody)
+                    Result.success(list.firstOrNull())
+                } else {
+                    android.util.Log.e("InspectionRepository", "Error: ${response.code} - $responseBody")
+                    Result.failure(Exception("Error getting latest image: ${response.code}"))
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("InspectionRepository", "Error getting latest image: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getInspectionViewImageDamages(inspectionViewImageId: Int): Result<List<InspectionViewImageDamage>> = withContext(Dispatchers.IO) {
+        try {
+            android.util.Log.d("InspectionRepository", "Getting damages for inspectionViewImageId: $inspectionViewImageId")
+            val base = BuildConfig.SUPABASE_URL.trimEnd('/') + "/rest/v1/inspection-view-image-damages"
+            val url = "$base?inspection_view_image_id=eq.$inspectionViewImageId"
+
+            val accessToken = SessionManager.getCurrentAccessToken()
+            if (accessToken.isNullOrEmpty()) {
+                android.util.Log.e("InspectionRepository", "No access token available")
+                return@withContext Result.failure(Exception("No access token available"))
+            }
+
+            val request = Request.Builder()
+                .url(url)
+                .addHeader("Authorization", "Bearer $accessToken")
+                .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                .addHeader("Accept", "application/json")
+                .get()
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                val responseBody = response.body?.string() ?: "[]"
+                android.util.Log.d("InspectionRepository", "Damages response: $responseBody")
+
+                if (response.isSuccessful) {
+                    val damages = json.decodeFromString<List<InspectionViewImageDamage>>(responseBody)
+                    Result.success(damages)
+                } else {
+                    android.util.Log.e("InspectionRepository", "Error: ${response.code} - $responseBody")
+                    Result.failure(Exception("Error getting damages: ${response.code}"))
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("InspectionRepository", "Error getting damages: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun getInspectionSlots(inspectionId: Int): Result<List<InspectionViewImage>> = withContext(Dispatchers.IO) {
         try {
             android.util.Log.d("InspectionRepository", "Getting inspection slots for inspection: $inspectionId")

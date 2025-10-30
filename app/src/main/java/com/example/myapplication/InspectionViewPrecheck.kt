@@ -13,5 +13,6 @@ data class InspectionViewPrecheck(
     @SerialName("success-message") val successMessage: String,
     @SerialName("error-message") val errorMessage: String,
     val order: Int,
-    val name: String
+    val name: String,
+    @SerialName("retry_api_url") val retryApiUrl: String? = null
 )

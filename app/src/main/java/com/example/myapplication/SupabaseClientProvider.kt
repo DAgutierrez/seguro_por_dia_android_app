@@ -152,15 +152,17 @@ object SupabaseClientProvider {
         return if (publicUrl.startsWith(prefix)) publicUrl.removePrefix(prefix) else publicUrl
     }
 
-    fun executePrecheck(precheckUrl: String, storagePath: String, responseValue: String): org.json.JSONObject? {
+    fun executePrecheck(precheckUrl: String, storagePath: String, responseValue: String, inspectionViewImageId: Int = -1): org.json.JSONObject? {
         try {
             android.util.Log.d("SupabasePrecheck", "Executing precheck: $precheckUrl")
             android.util.Log.d("SupabasePrecheck", "Storage path: $storagePath")
             android.util.Log.d("SupabasePrecheck", "Response value: $responseValue")
+            android.util.Log.d("SupabasePrecheck", "Inspection view image ID: $inspectionViewImageId")
             
             val jsonBody = org.json.JSONObject().apply {
                 put("imageUrl", storagePath)
                 put("responseValue", responseValue)
+                put("inspection_view_image_id", inspectionViewImageId)
             }
             
             android.util.Log.d("SupabasePrecheck", "Request body: $jsonBody")
