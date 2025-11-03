@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -23,6 +24,8 @@ class InspectionDetailActivity : AppCompatActivity() {
     private lateinit var damagesListContainer: android.widget.LinearLayout
     private lateinit var damagesCard: com.google.android.material.card.MaterialCardView
     private lateinit var retakePhotoButton: MaterialButton
+    private lateinit var loadingIndicator: ProgressBar
+    private lateinit var contentContainer: android.widget.LinearLayout
     private var inspectionData: InspectionData? = null
     
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,6 +47,10 @@ class InspectionDetailActivity : AppCompatActivity() {
         retakePhotoButton = findViewById(R.id.retake_photo_button)
         damagesListContainer = findViewById(R.id.damages_list_container)
         damagesCard = findViewById(R.id.damages_card)
+        loadingIndicator = findViewById(R.id.loading_indicator)
+        contentContainer = findViewById(R.id.content_container)
+
+        showLoading(true)
 
         // Hide damages section by default until data is fetched
         damagesCard.visibility = android.view.View.GONE
@@ -111,6 +118,16 @@ class InspectionDetailActivity : AppCompatActivity() {
             } else {
                 loadEmptyState()
             }
+        }
+    }
+
+    private fun showLoading(isLoading: Boolean) {
+        if (isLoading) {
+            loadingIndicator.visibility = android.view.View.VISIBLE
+            contentContainer.visibility = android.view.View.INVISIBLE
+        } else {
+            loadingIndicator.visibility = android.view.View.GONE
+            contentContainer.visibility = android.view.View.VISIBLE
         }
     }
 
@@ -202,6 +219,7 @@ class InspectionDetailActivity : AppCompatActivity() {
             }
             
             Log.d("InspectionDetailActivity", "Loaded empty state")
+            showLoading(false)
             
         } catch (e: Exception) {
             Log.e("InspectionDetailActivity", "Error loading empty state: ${e.message}")
@@ -270,6 +288,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                 startPollingForCompletion(inspectionData.slot, storagePath, uploadedPublicUrl, inspectionData.inspectionViewId)
             }
             
+            showLoading(false)
             Log.d("InspectionDetailActivity", "Loaded processing inspection data for slot: ${inspectionData.slot}")
             
         } catch (e: Exception) {
@@ -297,6 +316,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                         isFirstResource: Boolean
                     ): Boolean {
                         Log.e("InspectionDetailActivity", "Failed to load image: ${inspectionData.imageUrl}, error: ${e?.message}")
+                        showLoading(false)
                         return false
                     }
 
@@ -308,6 +328,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                         isFirstResource: Boolean
                     ): Boolean {
                         Log.d("InspectionDetailActivity", "Image loaded successfully: ${inspectionData.imageUrl}")
+                        showLoading(false)
                         return false
                     }
                 })
@@ -1040,6 +1061,7 @@ class InspectionDetailActivity : AppCompatActivity() {
             
             // Prechecks will be started directly from onActivityResult
             
+            showLoading(false)
             Log.d("InspectionDetailActivity", "Switched to processing state for slot: $slot")
             
         } catch (e: Exception) {
@@ -1280,6 +1302,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                 startPollingForProgress(slot)
                 
                 Log.d("InspectionDetailActivity", "Processing state restored for slot: $slot")
+                showLoading(false)
                 return
             }
             
@@ -1295,6 +1318,7 @@ class InspectionDetailActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 Log.d("InspectionDetailActivity", "Loading inspection data from database for inspectionViewImageId: $inspectionViewImageId, slot: $slot")
+                showLoading(true)
                 
                 // Fetch the inspection view image from database
                 val url = "${BuildConfig.SUPABASE_URL.trimEnd('/')}/rest/v1/inspection-view-images?id=eq.$inspectionViewImageId"
@@ -1373,6 +1397,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                     } else {
                         loadEmptyState()
                     }
+                    showLoading(false)
                 }
                 
             } catch (e: Exception) {
@@ -1383,6 +1408,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                     } else {
                         loadEmptyState()
                     }
+                    showLoading(false)
                 }
             }
         }
