@@ -15,6 +15,7 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.lifecycle.lifecycleScope
 import com.example.myapplication.Constants.LABELS_PATH
 import com.example.myapplication.Constants.MODEL_PATH
@@ -59,6 +60,7 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
         try {
             initializeDetector()
             setupInitialUI()
+            positionControlsForOrientation()
             
             // Validate orientation immediately if we have a camera position requirement
             if (requiredCameraPosition != null) {
@@ -529,6 +531,7 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
 
             // Validate orientation with the new configuration
             validateOrientation()
+            positionControlsForOrientation()
 
             // Reiniciar la cámara para adaptarse al nuevo layout
             if (allPermissionsGranted()) {
@@ -542,6 +545,60 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
         } catch (e: Exception) {
             Log.e(TAG, "Error handling configuration change: ${e.message}")
             showErrorDialog("Error adaptando a nueva orientación", e.message ?: "Error desconocido")
+        }
+    }
+
+    private fun positionControlsForOrientation() {
+        try {
+            val container = findViewById<ConstraintLayout>(R.id.camera_container) ?: return
+            val bottomControls = findViewById<android.view.View>(R.id.bottom_controls)
+            val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+            bottomControls?.let { controls ->
+                val lp = (controls.layoutParams as? ConstraintLayout.LayoutParams)
+                    ?: ConstraintLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                if (isLandscape) {
+                    // Right side, centered vertically, overlay
+                    lp.startToStart = ConstraintLayout.LayoutParams.UNSET
+                    lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                    lp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+                    lp.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+                    //lp.marginEnd = (1 * resources.displayMetrics.density).toInt()
+                    lp.width = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    lp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    controls.layoutParams = lp
+                    controls.visibility = android.view.View.VISIBLE
+                    controls.bringToFront()
+                    controls.elevation = 16f
+                    controls.translationZ = 16f
+                    // extra padding to separate from edge
+                    // if (controls is android.view.ViewGroup) {
+                    //     controls.setPadding(
+                    //         controls.paddingLeft,
+                    //         controls.paddingTop,
+                    //         (controls.paddingRight + (4 * resources.displayMetrics.density).toInt()),
+                    //         controls.paddingBottom
+                    //     )
+                    // }
+                } else {
+                    // Bottom center in portrait
+                    lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                    lp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                    lp.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+                    lp.topToTop = ConstraintLayout.LayoutParams.UNSET
+                    lp.marginEnd = 0
+                    lp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    lp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    controls.layoutParams = lp
+                    controls.visibility = android.view.View.VISIBLE
+                }
+            }
+            container.requestLayout()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error positioning controls: ${e.message}")
         }
     }
 
@@ -562,7 +619,7 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
 
     override fun onDetect(boundingBoxes: List<BoundingBox>, inferenceTime: Long) {
         runOnUiThread {
-            binding.inferenceTime.text = "${inferenceTime}ms"
+            //binding.inferenceTime.text = "${inferenceTime}ms"
             zoomManager.updateDetectionCount(boundingBoxes.size)
             binding.overlay.apply {
                 setResults(boundingBoxes)
