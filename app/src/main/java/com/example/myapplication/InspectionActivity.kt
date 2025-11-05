@@ -89,6 +89,16 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
         
         // Check for any processing in progress when returning from detail view
         checkForProcessingInProgress()
+
+        // Primary action when all slots completed
+        findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.setOnClickListener {
+            try {
+                android.widget.Toast.makeText(this, "Asegurar Ahora", android.widget.Toast.LENGTH_SHORT).show()
+                // Navegar al flujo de aseguramiento si aplica
+            } catch (e: Exception) {
+                Log.e("InspectionActivity", "Error on Asegurar Ahora click: ${e.message}")
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -339,6 +349,8 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
         
         // Load images from database after slots are created
         loadExistingInspectionData()
+        // Also check action visibility in case data already present
+        updateAsegurarAhoraButtonVisibility()
     }
 
     private fun createFallbackSlots() {
@@ -421,6 +433,8 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                 }
             }
         }
+        // Update primary action visibility after creating fallback slots
+        updateAsegurarAhoraButtonVisibility()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -508,6 +522,8 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                 }
                 
                 Log.d("InspectionActivity", "Processing photo capture for slot='$slot'")
+                // Re-evaluate completion state after new photo
+                updateAsegurarAhoraButtonVisibility()
             } else if (resultCode != Activity.RESULT_CANCELED) {
                 Log.w("InspectionActivity", "Unexpected result code: $resultCode")
             }
@@ -721,6 +737,8 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                     Log.d("InspectionActivity", "Loaded existing status for slot: $slotId, estado: $estadoInspeccion")
                 }
             }
+            // Update primary action visibility after loading existing data
+            updateAsegurarAhoraButtonVisibility()
         } catch (e: Exception) {
             Log.e("InspectionActivity", "Error loading existing inspection data: ${e.message}")
         }
@@ -1227,6 +1245,28 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
             
         } catch (e: Exception) {
             Log.e("InspectionActivity", "Error handling retry: ${e.message}")
+        }
+    }
+
+    private fun areAllSlotsCompleted(): Boolean {
+        return try {
+            if (previews.isEmpty()) return false
+            previews.keys.all { slotKey ->
+                val url = slotImageUrlBySlot[slotKey] ?: latestPreviewUrlBySlot[slotKey]
+                !url.isNullOrBlank()
+            }
+        } catch (e: Exception) {
+            Log.e("InspectionActivity", "Error checking all slots completed: ${e.message}")
+            false
+        }
+    }
+
+    private fun updateAsegurarAhoraButtonVisibility() {
+        try {
+            val btn = findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)
+            btn?.visibility = if (areAllSlotsCompleted()) android.view.View.VISIBLE else android.view.View.GONE
+        } catch (e: Exception) {
+            Log.e("InspectionActivity", "Error updating Asegurar Ahora visibility: ${e.message}")
         }
     }
 }

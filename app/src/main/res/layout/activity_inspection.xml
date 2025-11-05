@@ -71,6 +71,16 @@
 
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- Primary action shown only when all slots have photos -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_asegurar_ahora"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Asegurar Ahora"
+                android:visibility="gone"
+                android:layout_marginBottom="16dp"
+                app:cornerRadius="12dp" />
+
             <!-- Inspection Slots Container -->
             <LinearLayout
                 android:id="@+id/slots_container"
