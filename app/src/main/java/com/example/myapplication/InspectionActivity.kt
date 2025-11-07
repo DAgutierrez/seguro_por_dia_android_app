@@ -621,22 +621,15 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
         Log.d("InspectionActivity", "StatusText for '$slot': ${statusText != null}")
         
         statusText?.let { textView ->
-            val statusColor = when (estadoInspeccion.lowercase()) {
-                "aprobada" -> 0xFF4CAF50.toInt() // Green
-                "rechazada" -> 0xFFF44336.toInt() // Red
-                else -> 0xFFFF9800.toInt() // Orange
+            val (displayStatus, statusColor, statusEmoji) = when (estadoInspeccion.lowercase()) {
+                "aprobada" -> Triple("Aprobada", 0xFF4CAF50.toInt(), "✅")
+                "rechazada" -> Triple("Con observaciones", 0xFF1976D2.toInt(), "ℹ️")
+                else -> Triple(estadoInspeccion, 0xFFFF9800.toInt(), "⚠️")
             }
 
-            // Update status text with emoji and color
-            val statusEmoji = when (estadoInspeccion.lowercase()) {
-                "aprobada" -> "✅"
-                "rechazada" -> "❌"
-                else -> "⚠️"
-            }
-            
-            val finalText = "$statusEmoji $estadoInspeccion"
+            val finalText = "$statusEmoji $displayStatus"
             Log.d("InspectionActivity", "Setting status text to: '$finalText' with color: $statusColor")
-            
+
             textView.text = finalText
             textView.setTextColor(statusColor)
 
@@ -668,7 +661,7 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
             if (slotLayout != null && slotLayout is com.google.android.material.card.MaterialCardView) {
                 val backgroundColor = when (estadoInspeccion.lowercase()) {
                     "aprobada" -> 0xFFE8F5E8.toInt() // Light green
-                    "rechazada" -> 0xFFFFEBEE.toInt() // Light red
+                    "rechazada" -> 0xFFE3F2FD.toInt() // Light blue
                     else -> 0xFFFFF3E0.toInt() // Light orange
                 }
                 
@@ -677,7 +670,7 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                 // Add a subtle border
                 val borderColor = when (estadoInspeccion.lowercase()) {
                     "aprobada" -> 0xFF4CAF50.toInt() // Green
-                    "rechazada" -> 0xFFF44336.toInt() // Red
+                    "rechazada" -> 0xFF1976D2.toInt() // Blue
                     else -> 0xFFFF9800.toInt() // Orange
                 }
                 

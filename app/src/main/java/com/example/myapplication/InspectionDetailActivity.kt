@@ -28,6 +28,20 @@ class InspectionDetailActivity : AppCompatActivity() {
     private lateinit var contentContainer: android.widget.LinearLayout
     private var inspectionData: InspectionData? = null
     
+    private fun getStatusDisplayAttributes(status: String): Pair<String, Int> {
+        return when (status.lowercase()) {
+            "aprobada" -> "Estado: Aprobada" to 0xFF4CAF50.toInt()
+            "rechazada" -> "Estado: Con observaciones" to 0xFF1976D2.toInt()
+            else -> "Estado: ${status.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }}" to 0xFFFF9800.toInt()
+        }
+    }
+
+    private fun applyStatusDisplay(status: String) {
+        val (label, color) = getStatusDisplayAttributes(status)
+        estadoTextView.text = label
+        estadoTextView.setTextColor(color)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_inspection_detail)
@@ -43,7 +57,7 @@ class InspectionDetailActivity : AppCompatActivity() {
         // Initialize views
         imageView = findViewById(R.id.inspection_image)
         estadoTextView = findViewById(R.id.estado_inspeccion)
-        comentariosTextView = findViewById(R.id.comentarios_inspeccion)
+        //comentariosTextView = findViewById(R.id.comentarios_inspeccion)
         retakePhotoButton = findViewById(R.id.retake_photo_button)
         damagesListContainer = findViewById(R.id.damages_list_container)
         damagesCard = findViewById(R.id.damages_card)
@@ -208,8 +222,8 @@ class InspectionDetailActivity : AppCompatActivity() {
             // Show empty state text
             estadoTextView.text = "Sin inspección"
             estadoTextView.setTextColor(0xFF757575.toInt())
-            comentariosTextView.text = "Toca el botón para capturar una foto y comenzar la inspección"
-            comentariosTextView.setTextColor(0xFF757575.toInt())
+            //comentariosTextView.text = "Toca el botón para capturar una foto y comenzar la inspección"
+            //comentariosTextView.setTextColor(0xFF757575.toInt())
             
             // Show capture button instead of retake button
             retakePhotoButton.text = "📷 Capturar Foto"
@@ -335,18 +349,10 @@ class InspectionDetailActivity : AppCompatActivity() {
                 .into(imageView)
             
             // Set estado
-            estadoTextView.text = "Estado: ${inspectionData.estadoInspeccion}"
-            
-            // Set color based on estado
-            val statusColor = when (inspectionData.estadoInspeccion.lowercase()) {
-                "aprobada" -> 0xFF4CAF50.toInt() // Green
-                "rechazada" -> 0xFFF44336.toInt() // Red
-                else -> 0xFFFF9800.toInt() // Orange
-            }
-            estadoTextView.setTextColor(statusColor)
+            applyStatusDisplay(inspectionData.estadoInspeccion)
             
             // Set comentarios
-            comentariosTextView.text = "Comentarios:\n${inspectionData.comentariosInspeccion}"
+            //comentariosTextView.text = "Comentarios:\n${inspectionData.comentariosInspeccion}"
             
             Log.d("InspectionDetailActivity", "Loaded inspection data for slot: ${inspectionData.slot}")
             
@@ -381,12 +387,12 @@ class InspectionDetailActivity : AppCompatActivity() {
                     runOnUiThread {
                         if (progressMessage != null && progressMessage.isNotEmpty()) {
                             // Show specific precheck progress
-                            comentariosTextView.text = progressMessage
+                            //comentariosTextView.text = progressMessage
                             Log.d("InspectionDetailActivity", "Updated progress: $progressMessage")
                         } else {
                             // Show generic progress with timer
                             val progressMsg = "Ejecutando validaciones en background... (${attempts}s)"
-                            comentariosTextView.text = progressMsg
+                            //comentariosTextView.text = progressMsg
                             Log.d("InspectionDetailActivity", "No progress message found, showing generic: $progressMsg")
                         }
                     }
@@ -402,17 +408,9 @@ class InspectionDetailActivity : AppCompatActivity() {
                                 // Processing completed!
                                 runOnUiThread {
                                     supportActionBar?.title = "Detalle de Inspección"
-                                    estadoTextView.text = "Estado: $estadoInspeccion"
-                                    comentariosTextView.text = comentariosInspeccion
-                                    
-                                    // Set colors based on status
-                                    val statusColor = when (estadoInspeccion.lowercase()) {
-                                        "aprobada" -> 0xFF4CAF50.toInt() // Green
-                                        "rechazada" -> 0xFFF44336.toInt() // Red
-                                        else -> 0xFFFF9800.toInt() // Orange
-                                    }
-                                    estadoTextView.setTextColor(statusColor)
-                                    comentariosTextView.setTextColor(0xFF212121.toInt())
+                                    applyStatusDisplay(estadoInspeccion)
+                                    //comentariosTextView.text = comentariosInspeccion
+                                   // comentariosTextView.setTextColor(0xFF212121.toInt())
                                     
                                     // Show retake button
                                     retakePhotoButton.visibility = android.view.View.VISIBLE
@@ -433,7 +431,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                         runOnUiThread {
                             estadoTextView.text = "Error: Tiempo agotado"
                             estadoTextView.setTextColor(0xFFF44336.toInt())
-                            comentariosTextView.text = "Las validaciones tardaron demasiado tiempo. Intenta nuevamente."
+                           // comentariosTextView.text = "Las validaciones tardaron demasiado tiempo. Intenta nuevamente."
                             retakePhotoButton.visibility = android.view.View.VISIBLE
                             setupRetakeButton()
                             
@@ -478,12 +476,12 @@ class InspectionDetailActivity : AppCompatActivity() {
                     runOnUiThread {
                         if (progressMessage != null && progressMessage.isNotEmpty()) {
                             // Show specific precheck progress
-                            comentariosTextView.text = progressMessage
+                          //  comentariosTextView.text = progressMessage
                             Log.d("InspectionDetailActivity", "Updated progress: $progressMessage")
                         } else {
                             // Show generic progress with timer
                             val progressMsg = "Ejecutando validaciones en background... (${attempts}s)"
-                            comentariosTextView.text = progressMsg
+                           // comentariosTextView.text = progressMsg
                             Log.d("InspectionDetailActivity", "No progress message found, showing generic: $progressMsg")
                         }
                     }
@@ -499,17 +497,9 @@ class InspectionDetailActivity : AppCompatActivity() {
                                 // Processing completed!
                                 runOnUiThread {
                                     supportActionBar?.title = "Detalle de Inspección"
-                                    estadoTextView.text = "Estado: $estadoInspeccion"
-                                    comentariosTextView.text = comentariosInspeccion
-                                    
-                                    // Set colors based on status
-                                    val statusColor = when (estadoInspeccion.lowercase()) {
-                                        "aprobada" -> 0xFF4CAF50.toInt() // Green
-                                        "rechazada" -> 0xFFF44336.toInt() // Red
-                                        else -> 0xFFFF9800.toInt() // Orange
-                                    }
-                                    estadoTextView.setTextColor(statusColor)
-                                    comentariosTextView.setTextColor(0xFF212121.toInt())
+                                    applyStatusDisplay(estadoInspeccion)
+                                    //comentariosTextView.text = comentariosInspeccion
+                                   // comentariosTextView.setTextColor(0xFF212121.toInt())
                                     
                                     // Show retake button
                                     retakePhotoButton.visibility = android.view.View.VISIBLE
@@ -530,7 +520,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                         runOnUiThread {
                             estadoTextView.text = "Error: Tiempo agotado"
                             estadoTextView.setTextColor(0xFFF44336.toInt())
-                            comentariosTextView.text = "Las validaciones tardaron demasiado tiempo. Intenta nuevamente."
+                           // comentariosTextView.text = "Las validaciones tardaron demasiado tiempo. Intenta nuevamente."
                             retakePhotoButton.visibility = android.view.View.VISIBLE
                             setupRetakeButton()
                             
@@ -566,10 +556,9 @@ class InspectionDetailActivity : AppCompatActivity() {
                 
                 if (prechecks.isEmpty()) {
                     runOnUiThread {
-                        estadoTextView.text = "Estado: Aprobada"
-                        estadoTextView.setTextColor(0xFF4CAF50.toInt())
-                        comentariosTextView.text = "Sin validaciones requeridas"
-                        comentariosTextView.setTextColor(0xFF212121.toInt())
+                        applyStatusDisplay("Aprobada")
+                        //comentariosTextView.text = "Sin validaciones requeridas"
+                       // comentariosTextView.setTextColor(0xFF212121.toInt())
                         retakePhotoButton.visibility = android.view.View.VISIBLE
                         setupRetakeButton()
                     }
@@ -593,7 +582,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                         val stepMsg = "Validando paso ${i + 1} de ${sortedPrechecks.size} (Order: ${p.order})"
                         val detailMsg = "Validando ${p.name}"
                         
-                        comentariosTextView.text = detailMsg
+                        //comentariosTextView.text = detailMsg
                         
                         // Save progress to SharedPreferences for persistence
                         saveProgressToSharedPrefs(slot, detailMsg)
@@ -638,8 +627,8 @@ class InspectionDetailActivity : AppCompatActivity() {
                                         // Show error state
                                         estadoTextView.text = "Error en validación"
                                         estadoTextView.setTextColor(0xFFF44336.toInt())
-                                        comentariosTextView.text = "Error en validación: Sobrecarga del servidor"
-                                        comentariosTextView.setTextColor(0xFFF44336.toInt())
+                                      //  comentariosTextView.text = "Error en validación: Sobrecarga del servidor"
+                                       // comentariosTextView.setTextColor(0xFFF44336.toInt())
                                         retakePhotoButton.visibility = android.view.View.VISIBLE
                                         setupRetakeButton()
                                         
@@ -669,8 +658,8 @@ class InspectionDetailActivity : AppCompatActivity() {
                                     // Show error state
                                     estadoTextView.text = "Error en validación"
                                     estadoTextView.setTextColor(0xFFF44336.toInt())
-                                    comentariosTextView.text = "Error en validación: Sobrecarga del servidor"
-                                    comentariosTextView.setTextColor(0xFFF44336.toInt())
+                                   // comentariosTextView.text = "Error en validación: Sobrecarga del servidor"
+                                   // comentariosTextView.setTextColor(0xFFF44336.toInt())
                                     retakePhotoButton.visibility = android.view.View.VISIBLE
                                     setupRetakeButton()
                                     
@@ -762,10 +751,9 @@ class InspectionDetailActivity : AppCompatActivity() {
                             // Notify InspectionActivity to update slot status
                             notifyInspectionActivitySlotUpdate(slot, "Rechazada")
                             
-                            estadoTextView.text = "Estado: Rechazada"
-                            estadoTextView.setTextColor(0xFFF44336.toInt())
-                            comentariosTextView.text = p.errorMessage
-                            comentariosTextView.setTextColor(0xFFF44336.toInt())
+                            applyStatusDisplay("Rechazada")
+                            //comentariosTextView.text = p.errorMessage
+                            //comentariosTextView.setTextColor(0xFF212121.toInt())
                             retakePhotoButton.visibility = android.view.View.VISIBLE
                             setupRetakeButton()
 
@@ -829,17 +817,9 @@ class InspectionDetailActivity : AppCompatActivity() {
                                 
                                 // Update UI with inspection status
                                 supportActionBar?.title = "Detalle de Inspección"
-                                estadoTextView.text = "Estado: $estadoInspeccion"
-                                comentariosTextView.text = comentariosInspeccion
-                                
-                                // Set colors based on status
-                                val statusColor = when (estadoInspeccion.lowercase()) {
-                                    "aprobada" -> 0xFF4CAF50.toInt() // Green
-                                    "rechazada" -> 0xFFF44336.toInt() // Red
-                                    else -> 0xFFFF9800.toInt() // Orange
-                                }
-                                estadoTextView.setTextColor(statusColor)
-                                comentariosTextView.setTextColor(0xFF212121.toInt())
+                                applyStatusDisplay(estadoInspeccion)
+                                //comentariosTextView.text = comentariosInspeccion
+                                //comentariosTextView.setTextColor(0xFF212121.toInt())
                                 
                                 // Show retake button
                                 retakePhotoButton.visibility = android.view.View.VISIBLE
@@ -893,10 +873,9 @@ class InspectionDetailActivity : AppCompatActivity() {
                             Log.w("InspectionDetailActivity", "Cannot update inspection view image (normal success): inspectionViewImageId is -1")
                         }
                         
-                        estadoTextView.text = "Estado: Aprobada"
-                        estadoTextView.setTextColor(0xFF4CAF50.toInt())
-                        comentariosTextView.text = "Validado exitosamente"
-                        comentariosTextView.setTextColor(0xFF212121.toInt())
+                        applyStatusDisplay("Aprobada")
+                        //comentariosTextView.text = "Validado exitosamente"
+                        //comentariosTextView.setTextColor(0xFF212121.toInt())
                         retakePhotoButton.visibility = android.view.View.VISIBLE
                         setupRetakeButton()
                         
@@ -916,8 +895,8 @@ class InspectionDetailActivity : AppCompatActivity() {
                 runOnUiThread {
                     estadoTextView.text = "Error en validación"
                     estadoTextView.setTextColor(0xFFF44336.toInt())
-                    comentariosTextView.text = "Error en validación: ${e.message}"
-                    comentariosTextView.setTextColor(0xFFF44336.toInt())
+                    //comentariosTextView.text = "Error en validación: ${e.message}"
+                    //comentariosTextView.setTextColor(0xFFF44336.toInt())
                     retakePhotoButton.visibility = android.view.View.VISIBLE
                     setupRetakeButton()
                     
@@ -1059,12 +1038,12 @@ class InspectionDetailActivity : AppCompatActivity() {
             // Try to load saved progress first
             val savedProgress = loadProgressFromSharedPrefs(slot)
             if (savedProgress != null && savedProgress.isNotEmpty()) {
-                comentariosTextView.text = savedProgress
+                //comentariosTextView.text = savedProgress
                 Log.d("InspectionDetailActivity", "Loaded saved progress for slot $slot: $savedProgress")
             } else {
-                comentariosTextView.text = "Ejecutando validaciones en background..."
+                //comentariosTextView.text = "Ejecutando validaciones en background..."
             }
-            comentariosTextView.setTextColor(0xFF1976D2.toInt())
+            //comentariosTextView.setTextColor(0xFF1976D2.toInt())
             
             // Hide capture button during processing
             retakePhotoButton.visibility = android.view.View.GONE
@@ -1297,12 +1276,12 @@ class InspectionDetailActivity : AppCompatActivity() {
                 // Load saved progress
                 val savedProgress = loadProgressFromSharedPrefs(slot)
                 if (savedProgress != null && savedProgress.isNotEmpty()) {
-                    comentariosTextView.text = savedProgress
+                    //comentariosTextView.text = savedProgress
                     Log.d("InspectionDetailActivity", "Restored saved progress: $savedProgress")
                 } else {
-                    comentariosTextView.text = "Ejecutando validaciones en background..."
+                    //comentariosTextView.text = "Ejecutando validaciones en background..."
                 }
-                comentariosTextView.setTextColor(0xFF1976D2.toInt())
+                //comentariosTextView.setTextColor(0xFF1976D2.toInt())
                 
                 // Hide retake button during processing
                 retakePhotoButton.visibility = android.view.View.GONE
@@ -1453,8 +1432,8 @@ class InspectionDetailActivity : AppCompatActivity() {
             // Show processing status
             estadoTextView.text = "Reintentando..."
             estadoTextView.setTextColor(0xFF1976D2.toInt())
-            comentariosTextView.text = "Ejecutando validaciones en background..."
-            comentariosTextView.setTextColor(0xFF1976D2.toInt())
+            //comentariosTextView.text = "Ejecutando validaciones en background..."
+            //comentariosTextView.setTextColor(0xFF1976D2.toInt())
             
             // Hide retake button during processing
             retakePhotoButton.visibility = android.view.View.GONE
