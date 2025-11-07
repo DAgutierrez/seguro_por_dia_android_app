@@ -573,6 +573,9 @@ class InspectionDetailActivity : AppCompatActivity() {
                         retakePhotoButton.visibility = android.view.View.VISIBLE
                         setupRetakeButton()
                     }
+                    clearProgressFromSharedPrefs(slot)
+                    clearProcessingStateFromSharedPrefs(slot)
+                    notifyInspectionActivitySlotUpdate(slot, "Aprobada")
                     return@launch
                 }
 
@@ -687,12 +690,16 @@ class InspectionDetailActivity : AppCompatActivity() {
                         } else {
                             // Some other error (not a server overload)
                             Log.e("InspectionDetailActivity", "Unexpected error in precheck: ${e.message}")
+                            clearProgressFromSharedPrefs(slot)
+                            clearProcessingStateFromSharedPrefs(slot)
                             return@launch
                         }
                     }
                     
                     if (responseText == null) {
                         Log.e("InspectionDetailActivity", "Response is null after postJson")
+                        clearProgressFromSharedPrefs(slot)
+                        clearProcessingStateFromSharedPrefs(slot)
                         return@launch
                     }
                     
@@ -761,6 +768,9 @@ class InspectionDetailActivity : AppCompatActivity() {
                             comentariosTextView.setTextColor(0xFFF44336.toInt())
                             retakePhotoButton.visibility = android.view.View.VISIBLE
                             setupRetakeButton()
+
+                            clearProgressFromSharedPrefs(slot)
+                            clearProcessingStateFromSharedPrefs(slot)
                             
                             Log.d("InspectionDetailActivity", "Precheck failed for slot: $slot, saving as rejected inspection data")
                         }

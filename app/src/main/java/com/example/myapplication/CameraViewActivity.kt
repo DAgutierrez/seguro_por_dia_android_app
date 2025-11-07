@@ -53,7 +53,8 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
         inspectionViewId = intent.getIntExtra("inspectionViewId", -1)
         inspectionViewImageId = intent.getIntExtra("inspectionViewImageId", -1)
         inspectionViewDescription = intent.getStringExtra("inspectionViewDescription")
-        requiredCameraPosition = intent.getStringExtra("cameraPosition")
+        //requiredCameraPosition = intent.getStringExtra("cameraPosition")
+        requiredCameraPosition = 'horizontal'
 
         cameraExecutor = Executors.newSingleThreadExecutor()
 

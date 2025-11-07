@@ -1263,8 +1263,8 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
 
     private fun updateAsegurarAhoraButtonVisibility() {
         try {
-            val btn = findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)
-            btn?.visibility = if (areAllSlotsCompleted()) android.view.View.VISIBLE else android.view.View.GONE
+            //val btn = findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)
+            //btn?.visibility = if (areAllSlotsCompleted()) android.view.View.VISIBLE else android.view.View.GONE
         } catch (e: Exception) {
             Log.e("InspectionActivity", "Error updating Asegurar Ahora visibility: ${e.message}")
         }
