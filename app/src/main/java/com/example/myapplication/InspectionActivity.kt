@@ -621,9 +621,11 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
         Log.d("InspectionActivity", "StatusText for '$slot': ${statusText != null}")
         
         statusText?.let { textView ->
-            val (displayStatus, statusColor, statusEmoji) = when (estadoInspeccion.lowercase()) {
-                "aprobada" -> Triple("Aprobada", 0xFF4CAF50.toInt(), "✅")
-                "rechazada" -> Triple("Con observaciones", 0xFF1976D2.toInt(), "ℹ️")
+            val lower = estadoInspeccion.lowercase()
+            val (displayStatus, statusColor, statusEmoji) = when {
+                lower == "aprobada" -> Triple("Aprobada", 0xFF4CAF50.toInt(), "✅")
+                lower == "rechazada" -> Triple("Con observaciones", 0xFF1976D2.toInt(), "ℹ️")
+                lower.startsWith("error") -> Triple("Error", 0xFFF44336.toInt(), "❌")
                 else -> Triple(estadoInspeccion, 0xFFFF9800.toInt(), "⚠️")
             }
 
@@ -659,18 +661,21 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
             val slotLayout = findViewById<android.view.View>(slotLayoutId)
             
             if (slotLayout != null && slotLayout is com.google.android.material.card.MaterialCardView) {
-                val backgroundColor = when (estadoInspeccion.lowercase()) {
-                    "aprobada" -> 0xFFE8F5E8.toInt() // Light green
-                    "rechazada" -> 0xFFE3F2FD.toInt() // Light blue
+                val lower = estadoInspeccion.lowercase()
+                val backgroundColor = when {
+                    lower == "aprobada" -> 0xFFE8F5E8.toInt() // Light green
+                    lower == "rechazada" -> 0xFFE3F2FD.toInt() // Light blue
+                    lower.startsWith("error") -> 0xFFFFEBEE.toInt() // Light red
                     else -> 0xFFFFF3E0.toInt() // Light orange
                 }
                 
                 slotLayout.setCardBackgroundColor(backgroundColor)
                 
                 // Add a subtle border
-                val borderColor = when (estadoInspeccion.lowercase()) {
-                    "aprobada" -> 0xFF4CAF50.toInt() // Green
-                    "rechazada" -> 0xFF1976D2.toInt() // Blue
+                val borderColor = when {
+                    lower == "aprobada" -> 0xFF4CAF50.toInt() // Green
+                    lower == "rechazada" -> 0xFF1976D2.toInt() // Blue
+                    lower.startsWith("error") -> 0xFFF44336.toInt() // Red
                     else -> 0xFFFF9800.toInt() // Orange
                 }
                 

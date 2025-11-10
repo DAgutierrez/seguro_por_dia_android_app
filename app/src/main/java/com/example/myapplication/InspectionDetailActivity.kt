@@ -29,9 +29,11 @@ class InspectionDetailActivity : AppCompatActivity() {
     private var inspectionData: InspectionData? = null
     
     private fun getStatusDisplayAttributes(status: String): Pair<String, Int> {
-        return when (status.lowercase()) {
-            "aprobada" -> "Estado: Aprobada" to 0xFF4CAF50.toInt()
-            "rechazada" -> "Estado: Con observaciones" to 0xFF1976D2.toInt()
+        val lower = status.lowercase()
+        return when {
+            lower == "aprobada" -> "Estado: Aprobada" to 0xFF4CAF50.toInt()
+            lower == "rechazada" -> "Estado: Con observaciones" to 0xFF1976D2.toInt()
+            lower.startsWith("error") -> "Estado: Error" to 0xFFF44336.toInt()
             else -> "Estado: ${status.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }}" to 0xFFFF9800.toInt()
         }
     }
@@ -40,6 +42,49 @@ class InspectionDetailActivity : AppCompatActivity() {
         val (label, color) = getStatusDisplayAttributes(status)
         estadoTextView.text = label
         estadoTextView.setTextColor(color)
+    }
+
+    private fun handleTerminalPrecheckError(
+        slot: String,
+        inspectionViewId: Int,
+        inspectionViewImageId: Int,
+        uploadedPublicUrl: String?,
+        statusLabel: String,
+        detailMessage: String
+    ) {
+        val normalizedStatus = statusLabel.ifBlank { "Error" }
+
+        if (!uploadedPublicUrl.isNullOrEmpty()) {
+            val inspectionDataObj = InspectionData(
+                imageUrl = uploadedPublicUrl,
+                estadoInspeccion = normalizedStatus,
+                comentariosInspeccion = detailMessage,
+                inspectionViewId = inspectionViewId,
+                timestamp = System.currentTimeMillis(),
+                slot = slot,
+                inspectionViewImageId = inspectionViewImageId
+            )
+            saveInspectionDataToSharedPrefs(inspectionDataObj)
+        } else {
+            val sharedPref = getSharedPreferences("inspection_data", android.content.Context.MODE_PRIVATE)
+            sharedPref.edit()
+                .putString("${slot}_estadoInspeccion", normalizedStatus)
+                .putString("${slot}_comentariosInspeccion", detailMessage)
+                .apply()
+        }
+
+        notifyInspectionActivitySlotUpdate(slot, normalizedStatus)
+
+        runOnUiThread {
+            applyStatusDisplay(normalizedStatus)
+            comentariosTextView.text = detailMessage
+            comentariosTextView.setTextColor(0xFFF44336.toInt())
+            retakePhotoButton.visibility = android.view.View.VISIBLE
+            setupRetakeButton()
+        }
+
+        clearProgressFromSharedPrefs(slot)
+        clearProcessingStateFromSharedPrefs(slot)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,7 +102,7 @@ class InspectionDetailActivity : AppCompatActivity() {
         // Initialize views
         imageView = findViewById(R.id.inspection_image)
         estadoTextView = findViewById(R.id.estado_inspeccion)
-        //comentariosTextView = findViewById(R.id.comentarios_inspeccion)
+        comentariosTextView = findViewById(R.id.comentarios_inspeccion)
         retakePhotoButton = findViewById(R.id.retake_photo_button)
         damagesListContainer = findViewById(R.id.damages_list_container)
         damagesCard = findViewById(R.id.damages_card)
@@ -222,8 +267,8 @@ class InspectionDetailActivity : AppCompatActivity() {
             // Show empty state text
             estadoTextView.text = "Sin inspección"
             estadoTextView.setTextColor(0xFF757575.toInt())
-            //comentariosTextView.text = "Toca el botón para capturar una foto y comenzar la inspección"
-            //comentariosTextView.setTextColor(0xFF757575.toInt())
+            comentariosTextView.text = "Toca el botón para capturar una foto y comenzar la inspección"
+            comentariosTextView.setTextColor(0xFF757575.toInt())
             
             // Show capture button instead of retake button
             retakePhotoButton.text = "📷 Capturar Foto"
@@ -291,8 +336,8 @@ class InspectionDetailActivity : AppCompatActivity() {
             // Show processing status
             // estadoTextView.text = "Procesando..."
             // estadoTextView.setTextColor(0xFF1976D2.toInt())
-            // comentariosTextView.text = "Ejecutando validaciones en background..."
-            // comentariosTextView.setTextColor(0xFF1976D2.toInt())
+            comentariosTextView.text = "Ejecutando validaciones en background..."
+            comentariosTextView.setTextColor(0xFF1976D2.toInt())
             
             // Hide retake button during processing
             retakePhotoButton.visibility = android.view.View.GONE
@@ -352,7 +397,7 @@ class InspectionDetailActivity : AppCompatActivity() {
             applyStatusDisplay(inspectionData.estadoInspeccion)
             
             // Set comentarios
-            //comentariosTextView.text = "Comentarios:\n${inspectionData.comentariosInspeccion}"
+            comentariosTextView.text = "Comentarios:\n${inspectionData.comentariosInspeccion}"
             
             Log.d("InspectionDetailActivity", "Loaded inspection data for slot: ${inspectionData.slot}")
             
@@ -387,12 +432,12 @@ class InspectionDetailActivity : AppCompatActivity() {
                     runOnUiThread {
                         if (progressMessage != null && progressMessage.isNotEmpty()) {
                             // Show specific precheck progress
-                            //comentariosTextView.text = progressMessage
+                            comentariosTextView.text = progressMessage
                             Log.d("InspectionDetailActivity", "Updated progress: $progressMessage")
                         } else {
                             // Show generic progress with timer
                             val progressMsg = "Ejecutando validaciones en background... (${attempts}s)"
-                            //comentariosTextView.text = progressMsg
+                            comentariosTextView.text = progressMsg
                             Log.d("InspectionDetailActivity", "No progress message found, showing generic: $progressMsg")
                         }
                     }
@@ -408,9 +453,9 @@ class InspectionDetailActivity : AppCompatActivity() {
                                 // Processing completed!
                                 runOnUiThread {
                                     supportActionBar?.title = "Detalle de Inspección"
-                                    applyStatusDisplay(estadoInspeccion)
-                                    //comentariosTextView.text = comentariosInspeccion
-                                   // comentariosTextView.setTextColor(0xFF212121.toInt())
+                                applyStatusDisplay(estadoInspeccion)
+                                comentariosTextView.text = comentariosInspeccion
+                                comentariosTextView.setTextColor(0xFF212121.toInt())
                                     
                                     // Show retake button
                                     retakePhotoButton.visibility = android.view.View.VISIBLE
@@ -431,7 +476,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                         runOnUiThread {
                             estadoTextView.text = "Error: Tiempo agotado"
                             estadoTextView.setTextColor(0xFFF44336.toInt())
-                           // comentariosTextView.text = "Las validaciones tardaron demasiado tiempo. Intenta nuevamente."
+                            comentariosTextView.text = "Las validaciones tardaron demasiado tiempo. Intenta nuevamente."
                             retakePhotoButton.visibility = android.view.View.VISIBLE
                             setupRetakeButton()
                             
@@ -476,12 +521,12 @@ class InspectionDetailActivity : AppCompatActivity() {
                     runOnUiThread {
                         if (progressMessage != null && progressMessage.isNotEmpty()) {
                             // Show specific precheck progress
-                          //  comentariosTextView.text = progressMessage
+                            comentariosTextView.text = progressMessage
                             Log.d("InspectionDetailActivity", "Updated progress: $progressMessage")
                         } else {
                             // Show generic progress with timer
                             val progressMsg = "Ejecutando validaciones en background... (${attempts}s)"
-                           // comentariosTextView.text = progressMsg
+                            comentariosTextView.text = progressMsg
                             Log.d("InspectionDetailActivity", "No progress message found, showing generic: $progressMsg")
                         }
                     }
@@ -498,8 +543,8 @@ class InspectionDetailActivity : AppCompatActivity() {
                                 runOnUiThread {
                                     supportActionBar?.title = "Detalle de Inspección"
                                     applyStatusDisplay(estadoInspeccion)
-                                    //comentariosTextView.text = comentariosInspeccion
-                                   // comentariosTextView.setTextColor(0xFF212121.toInt())
+                                    comentariosTextView.text = comentariosInspeccion
+                                    comentariosTextView.setTextColor(0xFF212121.toInt())
                                     
                                     // Show retake button
                                     retakePhotoButton.visibility = android.view.View.VISIBLE
@@ -520,7 +565,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                         runOnUiThread {
                             estadoTextView.text = "Error: Tiempo agotado"
                             estadoTextView.setTextColor(0xFFF44336.toInt())
-                           // comentariosTextView.text = "Las validaciones tardaron demasiado tiempo. Intenta nuevamente."
+                            comentariosTextView.text = "Las validaciones tardaron demasiado tiempo. Intenta nuevamente."
                             retakePhotoButton.visibility = android.view.View.VISIBLE
                             setupRetakeButton()
                             
@@ -557,8 +602,8 @@ class InspectionDetailActivity : AppCompatActivity() {
                 if (prechecks.isEmpty()) {
                     runOnUiThread {
                         applyStatusDisplay("Aprobada")
-                        //comentariosTextView.text = "Sin validaciones requeridas"
-                       // comentariosTextView.setTextColor(0xFF212121.toInt())
+                        comentariosTextView.text = "Sin validaciones requeridas"
+                        comentariosTextView.setTextColor(0xFF212121.toInt())
                         retakePhotoButton.visibility = android.view.View.VISIBLE
                         setupRetakeButton()
                     }
@@ -582,7 +627,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                         val stepMsg = "Validando paso ${i + 1} de ${sortedPrechecks.size} (Order: ${p.order})"
                         val detailMsg = "Validando ${p.name}"
                         
-                        //comentariosTextView.text = detailMsg
+                        comentariosTextView.text = detailMsg
                         
                         // Save progress to SharedPreferences for persistence
                         saveProgressToSharedPrefs(slot, detailMsg)
@@ -605,7 +650,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                         Log.d("InspectionDetailActivity", "Primary API succeeded")
                     } catch (e: Exception) {
                         // Check if it's a server error after all retries
-                        if (e.message?.contains("500") == true || e.message?.contains("POST failed") == true) {
+                        
                             Log.e("InspectionDetailActivity", "Primary API failed after 3 retries: ${e.message}")
                             
                             // Try fallback API if available
@@ -616,33 +661,22 @@ class InspectionDetailActivity : AppCompatActivity() {
                                     Log.d("InspectionDetailActivity", "Fallback API succeeded")
                                 } catch (fallbackException: Exception) {
                                     Log.e("InspectionDetailActivity", "Fallback API also failed: ${fallbackException.message}")
-                                    // Both APIs failed, show error
                                     runOnUiThread {
                                         android.widget.Toast.makeText(
                                             this@InspectionDetailActivity,
                                             "Sobrecarga del servidor",
                                             android.widget.Toast.LENGTH_LONG
                                         ).show()
-                                        
-                                        // Show error state
-                                        estadoTextView.text = "Error en validación"
-                                        estadoTextView.setTextColor(0xFFF44336.toInt())
-                                      //  comentariosTextView.text = "Error en validación: Sobrecarga del servidor"
-                                       // comentariosTextView.setTextColor(0xFFF44336.toInt())
-                                        retakePhotoButton.visibility = android.view.View.VISIBLE
-                                        setupRetakeButton()
-                                        
-                                        // Save error state to SharedPreferences for InspectionActivity to detect
-                                        val sharedPref = getSharedPreferences("inspection_data", android.content.Context.MODE_PRIVATE)
-                                        val editor = sharedPref.edit()
-                                        editor.putString("${slot}_status", "ERROR")
-                                        editor.putString("${slot}_comentariosInspeccion", "Sobrecarga del servidor")
-                                        editor.apply()
-                                        
-                                        // Clear progress
-                                        clearProgressFromSharedPrefs(slot)
-                                        clearProcessingStateFromSharedPrefs(slot)
                                     }
+                                    val detailMessage = "Sobrecarga del servidor en '${p.name}' (API principal y fallback)"
+                                    handleTerminalPrecheckError(
+                                        slot = slot,
+                                        inspectionViewId = inspectionViewId,
+                                        inspectionViewImageId = inspectionViewImageId,
+                                        uploadedPublicUrl = uploadedPublicUrl,
+                                        statusLabel = "Error precheck - servidor",
+                                        detailMessage = detailMessage
+                                    )
                                     return@launch
                                 }
                             } else {
@@ -654,41 +688,32 @@ class InspectionDetailActivity : AppCompatActivity() {
                                         "Sobrecarga del servidor",
                                         android.widget.Toast.LENGTH_LONG
                                     ).show()
-                                    
-                                    // Show error state
-                                    estadoTextView.text = "Error en validación"
-                                    estadoTextView.setTextColor(0xFFF44336.toInt())
-                                   // comentariosTextView.text = "Error en validación: Sobrecarga del servidor"
-                                   // comentariosTextView.setTextColor(0xFFF44336.toInt())
-                                    retakePhotoButton.visibility = android.view.View.VISIBLE
-                                    setupRetakeButton()
-                                    
-                                    // Save error state to SharedPreferences for InspectionActivity to detect
-                                    val sharedPref = getSharedPreferences("inspection_data", android.content.Context.MODE_PRIVATE)
-                                    val editor = sharedPref.edit()
-                                    editor.putString("${slot}_status", "ERROR")
-                                    editor.putString("${slot}_comentariosInspeccion", "Sobrecarga del servidor")
-                                    editor.apply()
-                                    
-                                    // Clear progress
-                                    clearProgressFromSharedPrefs(slot)
-                                    clearProcessingStateFromSharedPrefs(slot)
                                 }
+                                val detailMessage = "Sobrecarga del servidor en '${p.name}' (sin API alternativa)"
+                                handleTerminalPrecheckError(
+                                    slot = slot,
+                                    inspectionViewId = inspectionViewId,
+                                    inspectionViewImageId = inspectionViewImageId,
+                                    uploadedPublicUrl = uploadedPublicUrl,
+                                    statusLabel = "Error precheck - servidor",
+                                    detailMessage = detailMessage
+                                )
                                 return@launch
                             }
-                        } else {
-                            // Some other error (not a server overload)
-                            Log.e("InspectionDetailActivity", "Unexpected error in precheck: ${e.message}")
-                            clearProgressFromSharedPrefs(slot)
-                            clearProcessingStateFromSharedPrefs(slot)
-                            return@launch
-                        }
+                        
                     }
                     
                     if (responseText == null) {
                         Log.e("InspectionDetailActivity", "Response is null after postJson")
-                        clearProgressFromSharedPrefs(slot)
-                        clearProcessingStateFromSharedPrefs(slot)
+                        val detailMessage = "Respuesta vacía al validar '${p.name}'"
+                        handleTerminalPrecheckError(
+                            slot = slot,
+                            inspectionViewId = inspectionViewId,
+                            inspectionViewImageId = inspectionViewImageId,
+                            uploadedPublicUrl = uploadedPublicUrl,
+                            statusLabel = "Error precheck - respuesta vacía",
+                            detailMessage = detailMessage
+                        )
                         return@launch
                     }
                     
@@ -752,8 +777,8 @@ class InspectionDetailActivity : AppCompatActivity() {
                             notifyInspectionActivitySlotUpdate(slot, "Rechazada")
                             
                             applyStatusDisplay("Rechazada")
-                            //comentariosTextView.text = p.errorMessage
-                            //comentariosTextView.setTextColor(0xFF212121.toInt())
+                            comentariosTextView.text = p.errorMessage
+                            comentariosTextView.setTextColor(0xFF212121.toInt())
                             retakePhotoButton.visibility = android.view.View.VISIBLE
                             setupRetakeButton()
 
@@ -818,8 +843,8 @@ class InspectionDetailActivity : AppCompatActivity() {
                                 // Update UI with inspection status
                                 supportActionBar?.title = "Detalle de Inspección"
                                 applyStatusDisplay(estadoInspeccion)
-                                //comentariosTextView.text = comentariosInspeccion
-                                //comentariosTextView.setTextColor(0xFF212121.toInt())
+                                comentariosTextView.text = comentariosInspeccion
+                                comentariosTextView.setTextColor(0xFF212121.toInt())
                                 
                                 // Show retake button
                                 retakePhotoButton.visibility = android.view.View.VISIBLE
@@ -840,73 +865,70 @@ class InspectionDetailActivity : AppCompatActivity() {
                 
                 // Only execute normal success flow if no inspection data was handled
                 if (!inspectionDataHandled) {
-                    runOnUiThread {
-                        // Save inspection data locally with "Aprobada" status
-                        val inspectionDataObj = InspectionData(
-                            imageUrl = uploadedPublicUrl,
-                            estadoInspeccion = "Aprobada",
-                            comentariosInspeccion = "Validado exitosamente",
-                            inspectionViewId = inspectionViewId,
-                            timestamp = System.currentTimeMillis(),
-                            slot = slot,
-                            inspectionViewImageId = inspectionViewImageId
-                        )
-                        saveInspectionDataToSharedPrefs(inspectionDataObj)
+
+                    Log.d("InspectionDetailActivity", "No inspection data handled → normal success flow for slot=$slot")
+                    
+                    // runOnUiThread {
+                    //     // Save inspection data locally with "Aprobada" status
+                    //     val inspectionDataObj = InspectionData(
+                    //         imageUrl = uploadedPublicUrl,
+                    //         estadoInspeccion = "Aprobada",
+                    //         comentariosInspeccion = "Validado exitosamente",
+                    //         inspectionViewId = inspectionViewId,
+                    //         timestamp = System.currentTimeMillis(),
+                    //         slot = slot,
+                    //         inspectionViewImageId = inspectionViewImageId
+                    //     )
+                    //     saveInspectionDataToSharedPrefs(inspectionDataObj)
                         
-                        // Update the inspection view image with status and comments
-                        Log.d("InspectionDetailActivity", "No inspection data - About to update inspection view image: inspectionViewImageId=$inspectionViewImageId, status=Aprobada")
-                        if (inspectionViewImageId != -1) {
-                            kotlinx.coroutines.GlobalScope.launch {
-                                Log.d("InspectionDetailActivity", "Calling updateInspectionViewImageStatus (normal success) with inspectionViewImageId=$inspectionViewImageId, status=Aprobada, comments=Validado exitosamente")
-                                val result = InspectionRepository.updateInspectionViewImageStatus(
-                                    inspectionViewImageId = inspectionViewImageId,
-                                    status = "Aprobada",
-                                    comments = "Validado exitosamente"
-                                )
-                                if (result.isSuccess) {
-                                    Log.d("InspectionDetailActivity", "Updated inspection view image status to Aprobada")
-                                } else {
-                                    Log.e("InspectionDetailActivity", "Error updating inspection view image status: ${result.exceptionOrNull()?.message}")
-                                }
-                            }
-                        } else {
-                            Log.w("InspectionDetailActivity", "Cannot update inspection view image (normal success): inspectionViewImageId is -1")
-                        }
+                    //     // Update the inspection view image with status and comments
+                    //     Log.d("InspectionDetailActivity", "No inspection data - About to update inspection view image: inspectionViewImageId=$inspectionViewImageId, status=Aprobada")
+                    //     if (inspectionViewImageId != -1) {
+                    //         kotlinx.coroutines.GlobalScope.launch {
+                    //             Log.d("InspectionDetailActivity", "Calling updateInspectionViewImageStatus (normal success) with inspectionViewImageId=$inspectionViewImageId, status=Aprobada, comments=Validado exitosamente")
+                    //             val result = InspectionRepository.updateInspectionViewImageStatus(
+                    //                 inspectionViewImageId = inspectionViewImageId,
+                    //                 status = "Aprobada",
+                    //                 comments = "Validado exitosamente"
+                    //             )
+                    //             if (result.isSuccess) {
+                    //                 Log.d("InspectionDetailActivity", "Updated inspection view image status to Aprobada")
+                    //             } else {
+                    //                 Log.e("InspectionDetailActivity", "Error updating inspection view image status: ${result.exceptionOrNull()?.message}")
+                    //             }
+                    //         }
+                    //     } else {
+                    //         Log.w("InspectionDetailActivity", "Cannot update inspection view image (normal success): inspectionViewImageId is -1")
+                    //     }
                         
-                        applyStatusDisplay("Aprobada")
-                        //comentariosTextView.text = "Validado exitosamente"
-                        //comentariosTextView.setTextColor(0xFF212121.toInt())
-                        retakePhotoButton.visibility = android.view.View.VISIBLE
-                        setupRetakeButton()
+                    //     applyStatusDisplay("Aprobada")
+                    //     comentariosTextView.text = "Validado exitosamente"
+                    //     comentariosTextView.setTextColor(0xFF212121.toInt())
+                    //     retakePhotoButton.visibility = android.view.View.VISIBLE
+                    //     setupRetakeButton()
                         
-                        // Clear progress since inspection is completed
-                        clearProgressFromSharedPrefs(slot)
-                        clearProcessingStateFromSharedPrefs(slot)
+                    //     // Clear progress since inspection is completed
+                    //     clearProgressFromSharedPrefs(slot)
+                    //     clearProcessingStateFromSharedPrefs(slot)
                         
-                        // Notify InspectionActivity to update slot status
-                        notifyInspectionActivitySlotUpdate(slot, "Aprobada")
+                    //     // Notify InspectionActivity to update slot status
+                    //     notifyInspectionActivitySlotUpdate(slot, "Aprobada")
                         
-                        Log.d("InspectionDetailActivity", "No inspection data handled → normal success flow for slot=$slot")
-                    }
+                    //     Log.d("InspectionDetailActivity", "No inspection data handled → normal success flow for slot=$slot")
+                    // }
                 }
                 
             } catch (e: Exception) {
                 Log.e("InspectionDetailActivity", "Precheck error: ${e.message}", e)
-                runOnUiThread {
-                    estadoTextView.text = "Error en validación"
-                    estadoTextView.setTextColor(0xFFF44336.toInt())
-                    //comentariosTextView.text = "Error en validación: ${e.message}"
-                    //comentariosTextView.setTextColor(0xFFF44336.toInt())
-                    retakePhotoButton.visibility = android.view.View.VISIBLE
-                    setupRetakeButton()
-                    
-                    // Clear progress since there was an error
-                    clearProgressFromSharedPrefs(slot)
-                    clearProcessingStateFromSharedPrefs(slot)
-                    
-                    // Notify InspectionActivity to update slot status
-                   // notifyInspectionActivitySlotUpdate(slot, "Error")
-                }
+                val detailMessage = "Error general en prechecks: ${e.message ?: "sin mensaje"}"
+                handleTerminalPrecheckError(
+                    slot = slot,
+                    inspectionViewId = inspectionViewId,
+                    inspectionViewImageId = inspectionViewImageId,
+                    uploadedPublicUrl = uploadedPublicUrl,
+                    statusLabel = "Error precheck - general",
+                    detailMessage = detailMessage
+                )
             }
         }
     }
@@ -1038,12 +1060,12 @@ class InspectionDetailActivity : AppCompatActivity() {
             // Try to load saved progress first
             val savedProgress = loadProgressFromSharedPrefs(slot)
             if (savedProgress != null && savedProgress.isNotEmpty()) {
-                //comentariosTextView.text = savedProgress
+                comentariosTextView.text = savedProgress
                 Log.d("InspectionDetailActivity", "Loaded saved progress for slot $slot: $savedProgress")
             } else {
-                //comentariosTextView.text = "Ejecutando validaciones en background..."
+                comentariosTextView.text = "Ejecutando validaciones en background..."
             }
-            //comentariosTextView.setTextColor(0xFF1976D2.toInt())
+            comentariosTextView.setTextColor(0xFF1976D2.toInt())
             
             // Hide capture button during processing
             retakePhotoButton.visibility = android.view.View.GONE
@@ -1276,12 +1298,12 @@ class InspectionDetailActivity : AppCompatActivity() {
                 // Load saved progress
                 val savedProgress = loadProgressFromSharedPrefs(slot)
                 if (savedProgress != null && savedProgress.isNotEmpty()) {
-                    //comentariosTextView.text = savedProgress
+                    comentariosTextView.text = savedProgress
                     Log.d("InspectionDetailActivity", "Restored saved progress: $savedProgress")
                 } else {
-                    //comentariosTextView.text = "Ejecutando validaciones en background..."
+                    comentariosTextView.text = "Ejecutando validaciones en background..."
                 }
-                //comentariosTextView.setTextColor(0xFF1976D2.toInt())
+                comentariosTextView.setTextColor(0xFF1976D2.toInt())
                 
                 // Hide retake button during processing
                 retakePhotoButton.visibility = android.view.View.GONE
@@ -1432,8 +1454,8 @@ class InspectionDetailActivity : AppCompatActivity() {
             // Show processing status
             estadoTextView.text = "Reintentando..."
             estadoTextView.setTextColor(0xFF1976D2.toInt())
-            //comentariosTextView.text = "Ejecutando validaciones en background..."
-            //comentariosTextView.setTextColor(0xFF1976D2.toInt())
+            comentariosTextView.text = "Ejecutando validaciones en background..."
+            comentariosTextView.setTextColor(0xFF1976D2.toInt())
             
             // Hide retake button during processing
             retakePhotoButton.visibility = android.view.View.GONE

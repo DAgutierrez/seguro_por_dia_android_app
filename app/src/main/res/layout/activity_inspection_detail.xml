@@ -86,7 +86,7 @@
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Comments Section (temporarily hidden)
+            <!-- Comments Section -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -121,7 +121,6 @@
                 </LinearLayout>
 
             </com.google.android.material.card.MaterialCardView>
-            -->
 
             <!-- Damages Section -->
             <com.google.android.material.card.MaterialCardView
