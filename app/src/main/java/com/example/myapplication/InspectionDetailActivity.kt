@@ -344,7 +344,7 @@ class InspectionDetailActivity : AppCompatActivity() {
             
             // Start polling for completion
             if (storagePath != null && uploadedPublicUrl != null) {
-                startPollingForCompletion(inspectionData.slot, storagePath, uploadedPublicUrl, inspectionData.inspectionViewId)
+               // startPollingForCompletion(inspectionData.slot, storagePath, uploadedPublicUrl, inspectionData.inspectionViewId)
             }
             
             showLoading(false)
@@ -409,7 +409,7 @@ class InspectionDetailActivity : AppCompatActivity() {
     private fun startPollingForCompletion(slot: String, storagePath: String, uploadedPublicUrl: String, inspectionViewId: Int) {
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         var attempts = 0
-        val maxAttempts = 60 // 60 seconds max
+        val maxAttempts = 120 // 60 seconds max
         
         val runnable = object : Runnable {
             override fun run() {
@@ -738,7 +738,9 @@ class InspectionDetailActivity : AppCompatActivity() {
                             Log.e("InspectionDetailActivity", "Error parsing inspection data: ${e.message}")
                         }
                     }
-                    
+
+
+                    // En caso que no pase la validacion y no sea la ultima validacion
                     if (!success && !isLastPrecheck) {
                         runOnUiThread {
                             // Save failed precheck result as inspection data (don't delete image)
@@ -782,6 +784,9 @@ class InspectionDetailActivity : AppCompatActivity() {
                             retakePhotoButton.visibility = android.view.View.VISIBLE
                             setupRetakeButton()
 
+                            
+                            
+
                             clearProgressFromSharedPrefs(slot)
                             clearProcessingStateFromSharedPrefs(slot)
                             
@@ -792,6 +797,8 @@ class InspectionDetailActivity : AppCompatActivity() {
                     
                     // Handle inspection data if present (last precheck with data)
                     if (isLastPrecheck && inspectionData != null) {
+                        Log.d("InspectionDetailActivity", "isLastPrecheck and have inspectionData")
+                    
                         inspectionDataHandled = true
                         runOnUiThread {
                             try {
@@ -845,6 +852,10 @@ class InspectionDetailActivity : AppCompatActivity() {
                                 applyStatusDisplay(estadoInspeccion)
                                 comentariosTextView.text = comentariosInspeccion
                                 comentariosTextView.setTextColor(0xFF212121.toInt())
+
+                                if (inspectionViewImageId > 0) {
+                                    loadDamages(inspectionViewImageId)
+                                }
                                 
                                 // Show retake button
                                 retakePhotoButton.visibility = android.view.View.VISIBLE
@@ -1310,7 +1321,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                 
                 // Start polling for progress updates since we're in processing state
                 Log.d("InspectionDetailActivity", "Starting polling for restored processing state for slot: $slot")
-                startPollingForProgress(slot)
+               // startPollingForProgress(slot)
                 
                 Log.d("InspectionDetailActivity", "Processing state restored for slot: $slot")
                 showLoading(false)
