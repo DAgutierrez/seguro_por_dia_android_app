@@ -293,7 +293,16 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                 handleRetryForSlot(slotId)
             }
             
-            slotLayout.setOnClickListener {
+            slotLayout.setOnClickListener viewClickListener@{
+                if (isSlotProcessing(slotId)) {
+                    Toast.makeText(
+                        this,
+                        "Validaciones en curso. Por favor, espere a que finalicen.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@viewClickListener
+                }
+                
                 // Always go to detail view - with or without inspection data
                 val inspectionData = getInspectionDataForSlot(slotId)
                 val inspectionViewImageId = inspectionViewImageIdBySlot[slotId]
@@ -387,7 +396,16 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
             slotStatusNormalTexts[slot] = statusNormalText
             slotCameraIcons[slot] = cameraIcon
             
-            slotLayout.setOnClickListener {
+            slotLayout.setOnClickListener viewClickListener@{
+                if (isSlotProcessing(slot)) {
+                    Toast.makeText(
+                        this,
+                        "Validaciones en curso. Por favor, espere a que finalicen.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@viewClickListener
+                }
+
                 // Always go to detail view - with or without inspection data
                 val inspectionData = getInspectionDataForSlot(slot)
                 val intent = Intent(this, InspectionDetailActivity::class.java)
@@ -1124,6 +1142,21 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
         }
     }
     
+    private fun isSlotProcessing(slot: String): Boolean {
+        return try {
+            val sharedPref = getSharedPreferences("inspection_data", MODE_PRIVATE)
+            sharedPref.getBoolean("${slot}_processing", false)
+        } catch (e: ClassCastException) {
+            Log.w("InspectionActivity", "Processing flag for '$slot' is not a boolean, cleaning up.")
+            val sharedPref = getSharedPreferences("inspection_data", MODE_PRIVATE)
+            sharedPref.edit().remove("${slot}_processing").apply()
+            false
+        } catch (e: Exception) {
+            Log.e("InspectionActivity", "Error checking processing flag for slot '$slot': ${e.message}")
+            false
+        }
+    }
+    
     private fun checkForServerOverloadErrors() {
         try {
             val sharedPref = getSharedPreferences("inspection_data", android.content.Context.MODE_PRIVATE)
@@ -1234,6 +1267,8 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                     
                     // Pass the existing image URL to restart prechecks
                     intent.putExtra("retryImageUrl", imageUrl)
+                    intent.putExtra("startInBackground", true)
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
                     
                     startActivityForResult(intent, 2000 + requestCodeBySlot[slot]!!)
                 } catch (e: Exception) {
