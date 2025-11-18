@@ -61,7 +61,11 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
         try {
             initializeDetector()
             setupInitialUI()
-            positionControlsForOrientation()
+            
+            // Position controls after layout is ready
+            binding.root.post {
+                positionControlsForOrientation()
+            }
             
             // Validate orientation immediately if we have a camera position requirement
             if (requiredCameraPosition != null) {
@@ -551,55 +555,56 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
 
     private fun positionControlsForOrientation() {
         try {
-            val container = findViewById<ConstraintLayout>(R.id.camera_container) ?: return
-            val bottomControls = findViewById<android.view.View>(R.id.bottom_controls)
+            val container = binding.cameraContainer
+            val bottomControls = binding.bottomControls
             val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-            bottomControls?.let { controls ->
-                val lp = (controls.layoutParams as? ConstraintLayout.LayoutParams)
-                    ?: ConstraintLayout.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-                if (isLandscape) {
-                    // Right side, centered vertically, overlay
-                    lp.startToStart = ConstraintLayout.LayoutParams.UNSET
-                    lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-                    lp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-                    lp.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-                    //lp.marginEnd = (1 * resources.displayMetrics.density).toInt()
-                    lp.width = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-                    lp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-                    controls.layoutParams = lp
-                    controls.visibility = android.view.View.VISIBLE
-                    controls.bringToFront()
-                    controls.elevation = 16f
-                    controls.translationZ = 16f
-                    // extra padding to separate from edge
-                    // if (controls is android.view.ViewGroup) {
-                    //     controls.setPadding(
-                    //         controls.paddingLeft,
-                    //         controls.paddingTop,
-                    //         (controls.paddingRight + (4 * resources.displayMetrics.density).toInt()),
-                    //         controls.paddingBottom
-                    //     )
-                    // }
-                } else {
-                    // Bottom center in portrait
-                    lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-                    lp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                    lp.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-                    lp.topToTop = ConstraintLayout.LayoutParams.UNSET
-                    lp.marginEnd = 0
-                    lp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                    lp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-                    controls.layoutParams = lp
-                    controls.visibility = android.view.View.VISIBLE
-                }
+            Log.d(TAG, "Positioning controls for orientation: ${if (isLandscape) "landscape" else "portrait"}")
+
+            val lp = (bottomControls.layoutParams as? ConstraintLayout.LayoutParams)
+                ?: ConstraintLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            
+            if (isLandscape) {
+                // Right side, centered vertically, overlay
+                lp.startToStart = ConstraintLayout.LayoutParams.UNSET
+                lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                lp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+                lp.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+                lp.topToBottom = ConstraintLayout.LayoutParams.UNSET
+                lp.bottomToTop = ConstraintLayout.LayoutParams.UNSET
+                lp.marginEnd = (16 * resources.displayMetrics.density).toInt()
+                lp.width = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                lp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                bottomControls.layoutParams = lp
+                bottomControls.visibility = android.view.View.VISIBLE
+                bottomControls.bringToFront()
+                bottomControls.elevation = 16f
+                bottomControls.translationZ = 16f
+                Log.d(TAG, "Controls positioned for landscape - Right side")
+            } else {
+                // Bottom center in portrait
+                lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                lp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                lp.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+                lp.topToTop = ConstraintLayout.LayoutParams.UNSET
+                lp.topToBottom = ConstraintLayout.LayoutParams.UNSET
+                lp.endToStart = ConstraintLayout.LayoutParams.UNSET
+                lp.marginEnd = 0
+                lp.marginStart = 0
+                lp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                lp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                bottomControls.layoutParams = lp
+                bottomControls.visibility = android.view.View.VISIBLE
+                Log.d(TAG, "Controls positioned for portrait - Bottom center")
             }
+            
             container.requestLayout()
+            Log.d(TAG, "Controls positioning completed")
         } catch (e: Exception) {
-            Log.e(TAG, "Error positioning controls: ${e.message}")
+            Log.e(TAG, "Error positioning controls: ${e.message}", e)
         }
     }
 

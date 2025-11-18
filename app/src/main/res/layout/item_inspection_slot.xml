@@ -130,21 +130,6 @@
 
             </LinearLayout>
 
-            <!-- Retry Button (hidden by default) -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/slot_retry_button"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Reintentar"
-                android:textSize="10sp"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="4dp"
-                app:cornerRadius="16dp"
-                android:backgroundTint="?attr/colorPrimary"
-                android:textColor="@android:color/white"
-                android:visibility="gone"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
-
         </LinearLayout>
 
     </LinearLayout>
