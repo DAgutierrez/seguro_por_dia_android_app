@@ -62,10 +62,20 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
             initializeDetector()
             setupInitialUI()
             
-            // Position controls after layout is ready
+            // Position controls after layout is ready - use multiple posts to ensure it works
             binding.root.post {
-                positionControlsForOrientation()
+                binding.bottomControls.post {
+                    positionControlsForOrientation()
+                    // Force layout pass after positioning
+                    binding.cameraContainer.requestLayout()
+                    binding.cameraContainer.invalidate()
+                }
             }
+            
+            // Also position on next frame to catch any delayed layout changes
+            binding.root.postDelayed({
+                positionControlsForOrientation()
+            }, 100)
             
             // Validate orientation immediately if we have a camera position requirement
             if (requiredCameraPosition != null) {
@@ -523,9 +533,25 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
             } else if (!allPermissionsGranted()) {
                 requestPermissionLauncher.launch(REQUIRED_PERMISSIONS)
             }
+            
+            // Ensure controls are positioned correctly on resume
+            binding.root.post {
+                positionControlsForOrientation()
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Error in onResume: ${e.message}")
             showErrorDialog("Error reanudando cámara", e.message ?: "Error desconocido")
+        }
+    }
+    
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            // When window gets focus, ensure controls are positioned correctly
+            // This is especially important when starting in landscape
+            binding.root.post {
+                positionControlsForOrientation()
+            }
         }
     }
 
@@ -559,7 +585,17 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
             val bottomControls = binding.bottomControls
             val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-            Log.d(TAG, "Positioning controls for orientation: ${if (isLandscape) "landscape" else "portrait"}")
+            Log.d(TAG, "=== Positioning controls ===")
+            Log.d(TAG, "Orientation: ${if (isLandscape) "landscape" else "portrait"}")
+            Log.d(TAG, "Current visibility: ${bottomControls.visibility}")
+            Log.d(TAG, "Current alpha: ${bottomControls.alpha}")
+            Log.d(TAG, "Current width: ${bottomControls.width}, height: ${bottomControls.height}")
+            Log.d(TAG, "Measured width: ${bottomControls.measuredWidth}, height: ${bottomControls.measuredHeight}")
+            Log.d(TAG, "Parent: ${bottomControls.parent}")
+
+            // Ensure view is visible before positioning
+            bottomControls.visibility = android.view.View.VISIBLE
+            bottomControls.alpha = 1f
 
             val lp = (bottomControls.layoutParams as? ConstraintLayout.LayoutParams)
                 ?: ConstraintLayout.LayoutParams(
@@ -567,41 +603,70 @@ class CameraViewActivity : AppCompatActivity(), Detector.DetectorListener, Camer
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT
                 )
             
+            // Clear all existing constraints first
+            lp.topToTop = ConstraintLayout.LayoutParams.UNSET
+            lp.topToBottom = ConstraintLayout.LayoutParams.UNSET
+            lp.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+            lp.bottomToTop = ConstraintLayout.LayoutParams.UNSET
+            lp.startToStart = ConstraintLayout.LayoutParams.UNSET
+            lp.startToEnd = ConstraintLayout.LayoutParams.UNSET
+            lp.endToEnd = ConstraintLayout.LayoutParams.UNSET
+            lp.endToStart = ConstraintLayout.LayoutParams.UNSET
+            
             if (isLandscape) {
                 // Right side, centered vertically, overlay
-                lp.startToStart = ConstraintLayout.LayoutParams.UNSET
                 lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
                 lp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
                 lp.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-                lp.topToBottom = ConstraintLayout.LayoutParams.UNSET
-                lp.bottomToTop = ConstraintLayout.LayoutParams.UNSET
                 lp.marginEnd = (16 * resources.displayMetrics.density).toInt()
+                lp.topMargin = 0
+                lp.bottomMargin = 0
                 lp.width = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
                 lp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                
                 bottomControls.layoutParams = lp
                 bottomControls.visibility = android.view.View.VISIBLE
                 bottomControls.bringToFront()
                 bottomControls.elevation = 16f
                 bottomControls.translationZ = 16f
+                bottomControls.alpha = 1f
+                
                 Log.d(TAG, "Controls positioned for landscape - Right side")
+                Log.d(TAG, "LayoutParams: endToEnd=${lp.endToEnd}, topToTop=${lp.topToTop}, bottomToBottom=${lp.bottomToBottom}, marginEnd=${lp.marginEnd}")
             } else {
                 // Bottom center in portrait
                 lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
                 lp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 lp.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-                lp.topToTop = ConstraintLayout.LayoutParams.UNSET
-                lp.topToBottom = ConstraintLayout.LayoutParams.UNSET
-                lp.endToStart = ConstraintLayout.LayoutParams.UNSET
                 lp.marginEnd = 0
                 lp.marginStart = 0
+                lp.bottomMargin = (16 * resources.displayMetrics.density).toInt()
                 lp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT
                 lp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                
                 bottomControls.layoutParams = lp
                 bottomControls.visibility = android.view.View.VISIBLE
+                bottomControls.alpha = 1f
+                
                 Log.d(TAG, "Controls positioned for portrait - Bottom center")
             }
             
+            // Force layout recalculation multiple times to ensure it takes effect
             container.requestLayout()
+            container.invalidate()
+            bottomControls.requestLayout()
+            bottomControls.invalidate()
+            bottomControls.forceLayout()
+            
+            // Post again to check final state
+            bottomControls.post {
+                Log.d(TAG, "=== After layout pass ===")
+                Log.d(TAG, "Final visibility: ${bottomControls.visibility}")
+                Log.d(TAG, "Final width: ${bottomControls.width}, height: ${bottomControls.height}")
+                Log.d(TAG, "Final x: ${bottomControls.x}, y: ${bottomControls.y}")
+                Log.d(TAG, "Is visible: ${bottomControls.visibility == android.view.View.VISIBLE && bottomControls.alpha > 0 && bottomControls.width > 0 && bottomControls.height > 0}")
+            }
+            
             Log.d(TAG, "Controls positioning completed")
         } catch (e: Exception) {
             Log.e(TAG, "Error positioning controls: ${e.message}", e)
