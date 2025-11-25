@@ -89,43 +89,43 @@
             app:cardCornerRadius="24dp"
             app:cardElevation="4dp">
 
-<!--            <LinearLayout-->
-<!--                android:layout_width="wrap_content"-->
-<!--                android:layout_height="wrap_content"-->
-<!--                android:orientation="horizontal"-->
-<!--                android:padding="4dp">-->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:padding="4dp">
 
-<!--                <com.google.android.material.button.MaterialButton-->
-<!--                    android:id="@+id/zoom05x"-->
-<!--                    android:layout_width="wrap_content"-->
-<!--                    android:layout_height="wrap_content"-->
-<!--                    android:text="0.5x"-->
-<!--                    android:textColor="@android:color/white"-->
-<!--                    android:textSize="14sp"-->
-<!--                    android:textStyle="bold"-->
-<!--                    style="@style/Widget.Material3.Button.TextButton"-->
-<!--                    android:backgroundTint="#40FFFFFF"-->
-<!--                    android:minWidth="60dp"-->
-<!--                    android:minHeight="44dp"-->
-<!--                    app:cornerRadius="20dp"-->
-<!--                    android:layout_marginEnd="4dp" />-->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/zoom05x"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0.5x"
+                    android:textColor="@android:color/white"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:backgroundTint="#40FFFFFF"
+                    android:minWidth="60dp"
+                    android:minHeight="44dp"
+                    app:cornerRadius="20dp"
+                    android:layout_marginEnd="4dp" />
 
-<!--                <com.google.android.material.button.MaterialButton-->
-<!--                    android:id="@+id/zoom1x"-->
-<!--                    android:layout_width="wrap_content"-->
-<!--                    android:layout_height="wrap_content"-->
-<!--                    android:text="1x"-->
-<!--                    android:textColor="?attr/colorPrimary"-->
-<!--                    android:textSize="14sp"-->
-<!--                    android:textStyle="bold"-->
-<!--                    style="@style/Widget.Material3.Button.TextButton"-->
-<!--                    android:backgroundTint="@android:color/white"-->
-<!--                    android:minWidth="60dp"-->
-<!--                    android:minHeight="44dp"-->
-<!--                    app:cornerRadius="20dp"-->
-<!--                    android:layout_marginStart="4dp" />-->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/zoom1x"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="1x"
+                    android:textColor="?attr/colorPrimary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:backgroundTint="@android:color/white"
+                    android:minWidth="60dp"
+                    android:minHeight="44dp"
+                    app:cornerRadius="20dp"
+                    android:layout_marginStart="4dp" />
 
-<!--            </LinearLayout>-->
+            </LinearLayout>
 
         </com.google.android.material.card.MaterialCardView>
 
