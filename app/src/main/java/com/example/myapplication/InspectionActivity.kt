@@ -22,6 +22,7 @@ import com.bumptech.glide.load.DataSource
 import android.graphics.drawable.Drawable
 import android.widget.Toast
 import kotlinx.coroutines.delay
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 
 // Simple data class for inspection data
 data class InspectionData(
@@ -100,6 +101,16 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
 
         // Setup button click listener - will be updated based on state
         setupAsegurarAhoraButton()
+        
+        // Setup swipe refresh
+        val swipeRefreshLayout = findViewById<SwipeRefreshLayout>(R.id.swipe_refresh_layout)
+        swipeRefreshLayout.setOnRefreshListener {
+            if (inspectionId != null && inspectionId!! > 0) {
+                refreshInspectionSlots(inspectionId!!)
+            } else {
+                swipeRefreshLayout.isRefreshing = false
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -216,6 +227,7 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                             }
                             
                             // Store mapping of inspection_view_id to inspection_view_image_id for updating URLs
+                            // Also create reverse mapping: inspection_view_image_id -> slotId
                             inspectionSlots.forEach { slot ->
                                 val slotId = "inspection_view_${slot.inspectionViewId}"
                                 inspectionViewImageIdBySlot[slotId] = slot.id
@@ -1429,6 +1441,172 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
             }
         } catch (e: Exception) {
             Log.e("InspectionActivity", "Error loading poliza URL: ${e.message}")
+        }
+    }
+    
+    private fun refreshInspectionSlots(inspectionId: Int) {
+        launch {
+            val swipeRefreshLayout = findViewById<SwipeRefreshLayout>(R.id.swipe_refresh_layout)
+            
+            try {
+                Log.d("InspectionActivity", "Refreshing inspection slots for inspection_id: $inspectionId")
+                
+                val apiUrl = "https://irftadijrzslfwwelphb.supabase.co/functions/v1/refresh-inspection-slots"
+                
+                // Build request body
+                val jsonBody = org.json.JSONObject().apply {
+                    put("inspection_id", inspectionId)
+                }
+                
+                // Call API using SupabaseClientProvider
+                val response = withContext(Dispatchers.IO) {
+                    try {
+                        com.example.myapplication.SupabaseClientProvider.postJson(apiUrl, jsonBody.toString())
+                    } catch (e: Exception) {
+                        Log.e("InspectionActivity", "Error calling refresh-inspection-slots API: ${e.message}", e)
+                        null
+                    }
+                }
+                
+                if (response == null || response.isEmpty()) {
+                    Log.w("InspectionActivity", "Empty or null response from refresh-inspection-slots API")
+                    runOnUiThread {
+                        swipeRefreshLayout.isRefreshing = false
+                    }
+                    return@launch
+                }
+                
+                // Parse response array
+                val responseArray = org.json.JSONArray(response)
+                Log.d("InspectionActivity", "Received ${responseArray.length()} slot updates")
+                
+                // Ensure slots are loaded before processing updates
+                if (inspectionViewImageIdBySlot.isEmpty()) {
+                    Log.w("InspectionActivity", "No slots loaded yet, reloading...")
+                    loadInspectionViews()
+                    // Wait a bit for slots to load
+                    delay(500)
+                }
+                
+                // Create reverse mapping: inspection_view_image_id -> slotId
+                val slotIdByImageId = inspectionViewImageIdBySlot.entries.associate { (slotId, imageId) -> imageId to slotId }
+                Log.d("InspectionActivity", "Created reverse mapping with ${slotIdByImageId.size} entries")
+                
+                runOnUiThread {
+                    var updatedCount = 0
+                    
+                    // Iterate through the response array
+                    for (i in 0 until responseArray.length()) {
+                        val slotUpdate = responseArray.getJSONObject(i)
+                        val inspectionViewImageId = slotUpdate.optInt("inspection_view_image_id", -1)
+                        val success = slotUpdate.optString("success", "false").lowercase() == "true"
+                        val status = slotUpdate.optString("status", "")
+                        
+                        Log.d("InspectionActivity", "Processing update - inspection_view_image_id: $inspectionViewImageId, success: $success, status: $status")
+                        
+                        if (success && inspectionViewImageId != -1) {
+                            // Find the slot corresponding to this inspection_view_image_id
+                            val slotId = slotIdByImageId[inspectionViewImageId]
+                            
+                            if (slotId != null) {
+                                Log.d("InspectionActivity", "Found slot '$slotId' for inspection_view_image_id: $inspectionViewImageId")
+                                
+                                // Update slot status
+                                updateSlotFromRefresh(slotId, status, inspectionViewImageId)
+                                updatedCount++
+                            } else {
+                                Log.w("InspectionActivity", "No slot found for inspection_view_image_id: $inspectionViewImageId")
+                            }
+                        } else {
+                            Log.d("InspectionActivity", "Skipping update - success: $success, inspection_view_image_id: $inspectionViewImageId")
+                        }
+                    }
+                    
+                    Log.d("InspectionActivity", "Updated $updatedCount slots from refresh API")
+                    
+                    // Update button visibility after refresh
+                    updateAsegurarAhoraButtonVisibility()
+                    
+                    // Stop refreshing
+                    swipeRefreshLayout.isRefreshing = false
+                }
+                
+            } catch (e: Exception) {
+                Log.e("InspectionActivity", "Error in refreshInspectionSlots: ${e.message}", e)
+                runOnUiThread {
+                    swipeRefreshLayout.isRefreshing = false
+                    Toast.makeText(this@InspectionActivity, "Error al actualizar slots: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+    
+    private fun updateSlotFromRefresh(slotId: String, status: String, inspectionViewImageId: Int) {
+        try {
+            Log.d("InspectionActivity", "=== UPDATING SLOT FROM REFRESH ===")
+            Log.d("InspectionActivity", "Slot: '$slotId', Status: '$status', inspection_view_image_id: $inspectionViewImageId")
+            
+            val sharedPref = getSharedPreferences("inspection_data", MODE_PRIVATE)
+            
+            // Get the slot data to retrieve imageUrl if available
+            val slot = inspectionSlots.find { it.id == inspectionViewImageId }
+            val imageUrl = slot?.imageUrl ?: sharedPref.getString("${slotId}_imageUrl", "")
+            
+            // Get inspectionViewId from slot if available
+            val inspectionViewId = slot?.inspectionViewId ?: sharedPref.getInt("${slotId}_inspectionViewId", 0)
+            
+            // Clear processing state
+            val editor = sharedPref.edit()
+            editor.remove("${slotId}_processing")
+            editor.remove("${slotId}_progress")
+            
+            // Update status in SharedPreferences
+            if (status.isNotEmpty()) {
+                editor.putString("${slotId}_estadoInspeccion", status)
+                
+                // Update comments based on status
+                val comentarios = when (status.lowercase()) {
+                    "aprobada" -> "Validado exitosamente"
+                    "rechazada" -> "Validación con observaciones"
+                    else -> "Estado: $status"
+                }
+                editor.putString("${slotId}_comentariosInspeccion", comentarios)
+            }
+            
+            // If we have imageUrl, save it
+            if (!imageUrl.isNullOrEmpty()) {
+                editor.putString("${slotId}_imageUrl", imageUrl)
+                latestPreviewUrlBySlot[slotId] = imageUrl
+                slotImageUrlBySlot[slotId] = imageUrl
+            }
+            
+            // Save inspectionViewId if available
+            if (inspectionViewId > 0) {
+                editor.putInt("${slotId}_inspectionViewId", inspectionViewId)
+            }
+            
+            editor.apply()
+            Log.d("InspectionActivity", "Updated SharedPreferences for slot: $slotId")
+            
+            // Update UI status
+            updateSlotStatusWithInspection(slotId, status)
+            
+            // Load image if available
+            if (!imageUrl.isNullOrEmpty()) {
+                previews[slotId]?.let { imageView ->
+                    loadImageWithRetry(imageView, imageUrl)
+                }
+            }
+            
+            // Clear progress UI
+            slotProgressOverlays[slotId]?.visibility = android.view.View.GONE
+            slotStatusTexts[slotId]?.visibility = android.view.View.GONE
+            slotCameraIcons[slotId]?.visibility = android.view.View.VISIBLE
+            
+            Log.d("InspectionActivity", "=== FINISHED UPDATING SLOT FROM REFRESH ===")
+            
+        } catch (e: Exception) {
+            Log.e("InspectionActivity", "Error updating slot from refresh: ${e.message}", e)
         }
     }
 }
