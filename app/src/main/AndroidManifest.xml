@@ -78,6 +78,12 @@
             android:theme="@style/Theme.YOLOv8TfLite"
             android:parentActivityName=".MainActivity" />
 
+        <activity
+            android:name=".PdfViewerActivity"
+            android:exported="false"
+            android:theme="@style/Theme.YOLOv8TfLite"
+            android:parentActivityName=".InspectionActivity" />
+
         <uses-native-library
             android:name="libOpenCL.so"
             android:required="false"/>

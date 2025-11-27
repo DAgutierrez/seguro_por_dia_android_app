@@ -44,6 +44,7 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
     private val latestPreviewUrlBySlot = hashMapOf<String, String>() // persisted across rotation
     private val inspectionViewImageIdBySlot = hashMapOf<String, Int>() // Store inspection_view_image.id by slot
     private val slotImageUrlBySlot = hashMapOf<String, String>() // Store image_url from inspection-view-images by slot
+    private var polizaUrl: String? = null // Store poliza URL from asegurar-ahora API response
     
     // UI elements for precheck progress
     private val slotProgressOverlays = hashMapOf<String, android.view.View>()
@@ -93,20 +94,12 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
         if (inspectionId != null && inspectionId!! > 0) {
             checkInspectionStatus(inspectionId!!)
         }
+        
+        // Load saved poliza URL if exists
+        loadPolizaUrl()
 
-        // Primary action when all slots completed
-        findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.setOnClickListener {
-            try {
-                if (inspectionId == null || inspectionId!! <= 0) {
-                    Toast.makeText(this, "Error: No hay inspección válida", Toast.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
-                callAsegurarAhoraAPI(inspectionId!!)
-            } catch (e: Exception) {
-                Log.e("InspectionActivity", "Error on Asegurar Ahora click: ${e.message}")
-                Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
-            }
-        }
+        // Setup button click listener - will be updated based on state
+        setupAsegurarAhoraButton()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -645,7 +638,7 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                 lower == "aprobada" -> Triple("Aprobada", 0xFF4CAF50.toInt(), "✅")
                 lower == "rechazada" -> Triple("Con observaciones", 0xFF1976D2.toInt(), "ℹ️")
                 lower.startsWith("error") -> Triple("Error", 0xFFF44336.toInt(), "❌")
-                else -> Triple(estadoInspeccion, 0xFFFF9800.toInt(), "⚠️")
+                else -> Triple("Con observaciones", 0xFFFF9800.toInt(), "⚠️")
             }
 
             val finalText = "$statusEmoji $displayStatus"
@@ -1212,8 +1205,19 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
     private fun updateAsegurarAhoraButtonVisibility() {
         try {
             val btn = findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)
-            btn?.visibility = if (areAllSlotsCompleted()) android.view.View.VISIBLE else android.view.View.GONE
-            //btn?.visibility =  android.view.View.VISIBLE;
+            
+            // If we have a poliza URL, show "Ver Póliza" button
+            if (polizaUrl != null && polizaUrl!!.isNotEmpty()) {
+                btn?.text = "Ver Póliza"
+                btn?.visibility = android.view.View.VISIBLE
+            } else if (areAllSlotsCompleted()) {
+                // Show "Asegurar Ahora" button when all slots completed
+                btn?.text = "Asegurar Ahora"
+                btn?.visibility = android.view.View.VISIBLE
+            } else {
+                // Hide button when slots are not completed
+                btn?.visibility = android.view.View.GONE
+            }
         } catch (e: Exception) {
             Log.e("InspectionActivity", "Error updating Asegurar Ahora visibility: ${e.message}")
         }
@@ -1256,13 +1260,26 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                 val responseJson = org.json.JSONObject(response)
                 val success = responseJson.optString("success", "false").lowercase() == "true"
                 val message = responseJson.optString("message", "Error desconocido")
+                val polizaUrlFromApi = responseJson.optString("poliza_url", "")
                 
-                Log.d("InspectionActivity", "API response - success: $success, message: $message")
+                Log.d("InspectionActivity", "API response - success: $success, message: $message, poliza_url: $polizaUrlFromApi")
                 
                 runOnUiThread {
                     findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.isEnabled = true
                     
                     if (success) {
+                        // Save poliza URL if provided
+                        if (polizaUrlFromApi.isNotEmpty()) {
+                            polizaUrl = polizaUrlFromApi
+                            savePolizaUrl(polizaUrlFromApi)
+                            Log.d("InspectionActivity", "Saved poliza URL: $polizaUrlFromApi")
+                        }
+                        
+                        // Update button to "Ver Póliza" if we have a poliza URL
+                        if (polizaUrlFromApi.isNotEmpty()) {
+                            updateButtonToVerPoliza()
+                        }
+                        
                         // Reload InspectionActivity data
                         //Toast.makeText(this@InspectionActivity, message.ifEmpty { "Operación exitosa" }, Toast.LENGTH_SHORT).show()
                         // Reload all inspection views and data
@@ -1325,10 +1342,13 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                         val instructionsText = findViewById<TextView>(R.id.instructions_text)
                         instructionsText?.text = message
                         
-                        // Hide "Asegurar Ahora" button
-                        findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.visibility = android.view.View.GONE
+                        // Hide "Asegurar Ahora" button only if we don't have a poliza URL
+                        // If we have polizaUrl, the button should show "Ver Póliza"
+                        if (polizaUrl == null || polizaUrl!!.isEmpty()) {
+                            findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.visibility = android.view.View.GONE
+                        }
                         
-                        Log.d("InspectionActivity", "Updated instructions text and hid asegurar ahora button")
+                        Log.d("InspectionActivity", "Updated instructions text")
                     } else {
                         // Keep view as is (don't change anything)
                         Log.d("InspectionActivity", "Status check returned false, keeping view as is")
@@ -1339,6 +1359,76 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                 Log.e("InspectionActivity", "Error in checkInspectionStatus: ${e.message}", e)
                 // Don't show error to user, just log it
             }
+        }
+    }
+    
+    private fun setupAsegurarAhoraButton() {
+        val btn = findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)
+        btn?.setOnClickListener {
+            try {
+                if (polizaUrl != null && polizaUrl!!.isNotEmpty()) {
+                    // Open PDF viewer
+                    openPdfViewer(polizaUrl!!)
+                } else {
+                    // Call asegurar-ahora API
+                    if (inspectionId == null || inspectionId!! <= 0) {
+                        Toast.makeText(this, "Error: No hay inspección válida", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    callAsegurarAhoraAPI(inspectionId!!)
+                }
+            } catch (e: Exception) {
+                Log.e("InspectionActivity", "Error on button click: ${e.message}")
+                Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    
+    private fun updateButtonToVerPoliza() {
+        val btn = findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)
+        btn?.text = "Ver Póliza"
+        btn?.visibility = android.view.View.VISIBLE
+        Log.d("InspectionActivity", "Button updated to 'Ver Póliza'")
+    }
+    
+    private fun openPdfViewer(pdfUrl: String) {
+        try {
+            Log.d("InspectionActivity", "Opening PDF viewer with URL: $pdfUrl")
+            val intent = Intent(this, PdfViewerActivity::class.java)
+            intent.putExtra("pdf_url", pdfUrl)
+            startActivity(intent)
+        } catch (e: Exception) {
+            Log.e("InspectionActivity", "Error opening PDF viewer: ${e.message}", e)
+            Toast.makeText(this, "Error al abrir la póliza: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+    
+    private fun savePolizaUrl(url: String) {
+        try {
+            val sharedPref = getSharedPreferences("inspection_data", MODE_PRIVATE)
+            sharedPref.edit()
+                .putString("poliza_url_${inspectionId}", url)
+                .apply()
+            Log.d("InspectionActivity", "Saved poliza URL to SharedPreferences")
+        } catch (e: Exception) {
+            Log.e("InspectionActivity", "Error saving poliza URL: ${e.message}")
+        }
+    }
+    
+    private fun loadPolizaUrl() {
+        try {
+            if (inspectionId == null || inspectionId!! <= 0) return
+            
+            val sharedPref = getSharedPreferences("inspection_data", MODE_PRIVATE)
+            val savedUrl = sharedPref.getString("poliza_url_${inspectionId}", null)
+            
+            if (!savedUrl.isNullOrEmpty()) {
+                polizaUrl = savedUrl
+                updateButtonToVerPoliza()
+                Log.d("InspectionActivity", "Loaded poliza URL from SharedPreferences: $savedUrl")
+            }
+        } catch (e: Exception) {
+            Log.e("InspectionActivity", "Error loading poliza URL: ${e.message}")
         }
     }
 }
