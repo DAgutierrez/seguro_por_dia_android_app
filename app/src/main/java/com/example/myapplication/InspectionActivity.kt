@@ -88,14 +88,23 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
         
         // Check for any processing in progress when returning from detail view
         checkForProcessingInProgress()
+        
+        // Check inspection status on startup
+        if (inspectionId != null && inspectionId!! > 0) {
+            checkInspectionStatus(inspectionId!!)
+        }
 
         // Primary action when all slots completed
         findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.setOnClickListener {
             try {
-                android.widget.Toast.makeText(this, "Asegurar Ahora", android.widget.Toast.LENGTH_SHORT).show()
-                // Navegar al flujo de aseguramiento si aplica
+                if (inspectionId == null || inspectionId!! <= 0) {
+                    Toast.makeText(this, "Error: No hay inspección válida", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                callAsegurarAhoraAPI(inspectionId!!)
             } catch (e: Exception) {
                 Log.e("InspectionActivity", "Error on Asegurar Ahora click: ${e.message}")
+                Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1202,10 +1211,134 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
 
     private fun updateAsegurarAhoraButtonVisibility() {
         try {
-            //val btn = findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)
-            //btn?.visibility = if (areAllSlotsCompleted()) android.view.View.VISIBLE else android.view.View.GONE
+            val btn = findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)
+            btn?.visibility = if (areAllSlotsCompleted()) android.view.View.VISIBLE else android.view.View.GONE
+            //btn?.visibility =  android.view.View.VISIBLE;
         } catch (e: Exception) {
             Log.e("InspectionActivity", "Error updating Asegurar Ahora visibility: ${e.message}")
+        }
+    }
+    
+    private fun callAsegurarAhoraAPI(inspectionId: Int) {
+        launch {
+            try {
+                Log.d("InspectionActivity", "Calling asegurar-ahora API with inspection_id: $inspectionId")
+                
+                // Show loading indicator
+                findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.isEnabled = false
+                
+                val apiUrl = "https://irftadijrzslfwwelphb.supabase.co/functions/v1/asegurar-ahora"
+                
+                // Build request body
+                val jsonBody = org.json.JSONObject().apply {
+                    put("inspection_id", inspectionId)
+                }
+                
+                // Call API using SupabaseClientProvider
+                val response = withContext(Dispatchers.IO) {
+                    try {
+                        com.example.myapplication.SupabaseClientProvider.postJson(apiUrl, jsonBody.toString())
+                    } catch (e: Exception) {
+                        Log.e("InspectionActivity", "Error calling asegurar-ahora API: ${e.message}", e)
+                        null
+                    }
+                }
+                
+                if (response == null || response.isEmpty()) {
+                    runOnUiThread {
+                        findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.isEnabled = true
+                        Toast.makeText(this@InspectionActivity, "Error al comunicarse con el servidor", Toast.LENGTH_LONG).show()
+                    }
+                    return@launch
+                }
+                
+                // Parse response
+                val responseJson = org.json.JSONObject(response)
+                val success = responseJson.optString("success", "false").lowercase() == "true"
+                val message = responseJson.optString("message", "Error desconocido")
+                
+                Log.d("InspectionActivity", "API response - success: $success, message: $message")
+                
+                runOnUiThread {
+                    findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.isEnabled = true
+                    
+                    if (success) {
+                        // Reload InspectionActivity data
+                        //Toast.makeText(this@InspectionActivity, message.ifEmpty { "Operación exitosa" }, Toast.LENGTH_SHORT).show()
+                        // Reload all inspection views and data
+                        //loadInspectionViews()
+                        // Check inspection status after successful asegurar-ahora call
+                        checkInspectionStatus(inspectionId)
+                    } else {
+                        // Show error message
+                        Toast.makeText(this@InspectionActivity, message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                
+            } catch (e: Exception) {
+                Log.e("InspectionActivity", "Error in callAsegurarAhoraAPI: ${e.message}", e)
+                runOnUiThread {
+                    findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.isEnabled = true
+                    Toast.makeText(this@InspectionActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+    
+    private fun checkInspectionStatus(inspectionId: Int) {
+        launch {
+            try {
+                Log.d("InspectionActivity", "Checking inspection status for inspection_id: $inspectionId")
+                
+                val apiUrl = "https://irftadijrzslfwwelphb.supabase.co/functions/v1/check-inspection-status"
+                
+                // Build request body
+                val jsonBody = org.json.JSONObject().apply {
+                    put("inspection_id", inspectionId)
+                }
+                
+                // Call API using SupabaseClientProvider
+                val response = withContext(Dispatchers.IO) {
+                    try {
+                        com.example.myapplication.SupabaseClientProvider.postJson(apiUrl, jsonBody.toString())
+                    } catch (e: Exception) {
+                        Log.e("InspectionActivity", "Error calling check-inspection-status API: ${e.message}", e)
+                        null
+                    }
+                }
+                
+                if (response == null || response.isEmpty()) {
+                    Log.w("InspectionActivity", "Empty or null response from check-inspection-status API")
+                    return@launch
+                }
+                
+                // Parse response
+                val responseJson = org.json.JSONObject(response)
+                val success = responseJson.optString("success", "false").lowercase() == "true"
+                val message = responseJson.optString("message", "")
+                
+                Log.d("InspectionActivity", "check-inspection-status API response - success: $success, message: $message")
+                
+                runOnUiThread {
+                    if (success && message.isNotEmpty()) {
+                        // Update instructions text
+                        val instructionsText = findViewById<TextView>(R.id.instructions_text)
+                        instructionsText?.text = message
+                        
+                        // Hide "Asegurar Ahora" button
+                        findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.visibility = android.view.View.GONE
+                        
+                        Log.d("InspectionActivity", "Updated instructions text and hid asegurar ahora button")
+                    } else {
+                        // Keep view as is (don't change anything)
+                        Log.d("InspectionActivity", "Status check returned false, keeping view as is")
+                    }
+                }
+                
+            } catch (e: Exception) {
+                Log.e("InspectionActivity", "Error in checkInspectionStatus: ${e.message}", e)
+                // Don't show error to user, just log it
+            }
         }
     }
 }
