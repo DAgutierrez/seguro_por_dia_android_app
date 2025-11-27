@@ -15,6 +15,8 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import com.example.myapplication.BuildConfig
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 
 class InspectionDetailActivity : AppCompatActivity() {
     
@@ -42,6 +44,23 @@ class InspectionDetailActivity : AppCompatActivity() {
         val (label, color) = getStatusDisplayAttributes(status)
         estadoTextView.text = label
         estadoTextView.setTextColor(color)
+    }
+
+    /**
+     * Extracts HTTP status code from error message.
+     * Error message format: "POST failed: ${resp.code} - $respBody"
+     * Returns null if code cannot be extracted.
+     */
+    private fun extractStatusCodeFromError(errorMessage: String): Int? {
+        return try {
+            // Pattern: "POST failed: 500 - ..." or "POST failed: 400 - ..."
+            val regex = Regex("POST failed:\\s*(\\d+)")
+            val match = regex.find(errorMessage)
+            match?.groupValues?.get(1)?.toIntOrNull()
+        } catch (e: Exception) {
+            Log.w("InspectionDetailActivity", "Failed to extract status code from error: $errorMessage")
+            null
+        }
     }
 
     private fun handleTerminalPrecheckError(
@@ -642,46 +661,85 @@ class InspectionDetailActivity : AppCompatActivity() {
                     }.toString()
                     
                     var responseText: String? = null
+                    var primaryApiSucceeded = false
                     
                     // Try primary API first (with 3 retries internally)
                     try {
-                        Log.d("InspectionDetailActivity", "Trying primary API: ${p.url}")
+                        Log.d("InspectionDetailActivity", "=== Starting precheck for ${p.name} ===")
+                        Log.d("InspectionDetailActivity", "Primary API URL: ${p.url}")
+                        Log.d("InspectionDetailActivity", "Fallback API URL: ${p.retryApiUrl}")
                         responseText = com.example.myapplication.SupabaseClientProvider.postJson(p.url, bodyJson)
-                        Log.d("InspectionDetailActivity", "Primary API succeeded")
-                    } catch (e: Exception) {
-                        // Check if it's a server error after all retries
                         
-                            Log.e("InspectionDetailActivity", "Primary API failed after 3 retries: ${e.message}")
-                            
-                            // Try fallback API if available
-                            if (!p.retryApiUrl.isNullOrEmpty()) {
-                                try {
-                                    Log.d("InspectionDetailActivity", "Trying fallback API: ${p.retryApiUrl}")
-                                    responseText = com.example.myapplication.SupabaseClientProvider.postJson(p.retryApiUrl, bodyJson)
+                        // Verify that we got a valid response (not null and not empty)
+                        if (responseText != null && responseText.isNotEmpty()) {
+                            primaryApiSucceeded = true
+                            Log.d("InspectionDetailActivity", "✓ Primary API succeeded - response length: ${responseText.length}, preview: ${responseText.take(100)}")
+                            Log.d("InspectionDetailActivity", "✓ Will NOT use fallback API since primary succeeded")
+                        } else {
+                            Log.w("InspectionDetailActivity", "⚠ Primary API returned empty response")
+                            // Treat empty response as failure, but check if it's a 500 before using fallback
+                        }
+                    } catch (e: Exception) {
+                        // Extract HTTP status code from exception message if available
+                        // Format: "POST failed: ${resp.code} - $respBody"
+                        val errorMessage = e.message ?: ""
+                        val statusCode = extractStatusCodeFromError(errorMessage)
+                        
+                        // Check if this is a timeout exception
+                        val isTimeout = e is SocketTimeoutException || 
+                                       e is InterruptedIOException ||
+                                       errorMessage.contains("timeout", ignoreCase = true) ||
+                                       errorMessage.contains("timed out", ignoreCase = true)
+                        
+                        if (isTimeout) {
+                            Log.w("InspectionDetailActivity", "Primary API timed out after 90 seconds: ${e.javaClass.simpleName}")
+                        } else {
+                            Log.e("InspectionDetailActivity", "Primary API failed: $errorMessage (${e.javaClass.simpleName})")
+                        }
+                        Log.d("InspectionDetailActivity", "Extracted status code: $statusCode")
+                        
+                        // Only use fallback API if:
+                        // 1. The error is a 500 (server error), OR
+                        // 2. It's a timeout (server/network issue), OR
+                        // 3. We cannot determine the status code (treat as potential server issue)
+                        // But NOT for client errors (400-499) which indicate bad request/data
+                        val shouldUseFallback = when {
+                            statusCode == 500 -> {
+                                Log.d("InspectionDetailActivity", "Primary API returned 500, will use fallback")
+                                true
+                            }
+                            isTimeout -> {
+                                Log.d("InspectionDetailActivity", "Primary API timed out after 90s, will use fallback")
+                                true
+                            }
+                            statusCode in 400..499 -> {
+                                Log.d("InspectionDetailActivity", "Primary API returned client error ($statusCode), will NOT use fallback")
+                                true
+                            }
+                            statusCode == null -> {
+                                // Can't determine status code - could be network error or other issue
+                                // Only use fallback if it's available, but log it
+                                Log.w("InspectionDetailActivity", "Could not determine status code (${e.javaClass.simpleName}), will use fallback as last resort")
+                                true // Use fallback as last resort
+                            }
+                            else -> {
+                                Log.d("InspectionDetailActivity", "Primary API returned status $statusCode, will NOT use fallback")
+                                true
+                            }
+                        }
+                        
+                        if (shouldUseFallback && !p.retryApiUrl.isNullOrEmpty()) {
+                            try {
+                                Log.d("InspectionDetailActivity", "Trying fallback API: ${p.retryApiUrl}")
+                                responseText = com.example.myapplication.SupabaseClientProvider.postJson(p.retryApiUrl, bodyJson)
+                                if (responseText != null && responseText.isNotEmpty()) {
+                                    primaryApiSucceeded = true
                                     Log.d("InspectionDetailActivity", "Fallback API succeeded")
-                                } catch (fallbackException: Exception) {
-                                    Log.e("InspectionDetailActivity", "Fallback API also failed: ${fallbackException.message}")
-                                    runOnUiThread {
-                                        android.widget.Toast.makeText(
-                                            this@InspectionDetailActivity,
-                                            "Sobrecarga del servidor",
-                                            android.widget.Toast.LENGTH_LONG
-                                        ).show()
-                                    }
-                                    val detailMessage = "Sobrecarga del servidor en '${p.name}' (API principal y fallback)"
-                                    handleTerminalPrecheckError(
-                                        slot = slot,
-                                        inspectionViewId = inspectionViewId,
-                                        inspectionViewImageId = inspectionViewImageId,
-                                        uploadedPublicUrl = uploadedPublicUrl,
-                                        statusLabel = "Error precheck - servidor",
-                                        detailMessage = detailMessage
-                                    )
-                                    return@launch
+                                } else {
+                                    Log.w("InspectionDetailActivity", "Fallback API returned empty response")
                                 }
-                            } else {
-                                // No fallback API, show error
-                                Log.e("InspectionDetailActivity", "Primary API failed and no fallback API available")
+                            } catch (fallbackException: Exception) {
+                                Log.e("InspectionDetailActivity", "Fallback API also failed: ${fallbackException.message}")
                                 runOnUiThread {
                                     android.widget.Toast.makeText(
                                         this@InspectionDetailActivity,
@@ -689,7 +747,7 @@ class InspectionDetailActivity : AppCompatActivity() {
                                         android.widget.Toast.LENGTH_LONG
                                     ).show()
                                 }
-                                val detailMessage = "Sobrecarga del servidor en '${p.name}' (sin API alternativa)"
+                                val detailMessage = "Sobrecarga del servidor en '${p.name}' (API principal y fallback)"
                                 handleTerminalPrecheckError(
                                     slot = slot,
                                     inspectionViewId = inspectionViewId,
@@ -700,11 +758,59 @@ class InspectionDetailActivity : AppCompatActivity() {
                                 )
                                 return@launch
                             }
-                        
+                        } else if (!shouldUseFallback) {
+                            // Not a 500 error or client error - don't use fallback, treat as terminal error
+                            val errorType = when {
+                                statusCode in 400..499 -> "Error del cliente"
+                                statusCode in 500..599 -> "Error del servidor"
+                                else -> "Error desconocido"
+                            }
+                            val statusLabel = if (statusCode != null) {
+                                "Error precheck - código $statusCode"
+                            } else {
+                                "Error precheck - desconocido"
+                            }
+                            val detailMessage = if (statusCode != null) {
+                                "$errorType (código $statusCode) al validar '${p.name}': ${errorMessage.take(200)}"
+                            } else {
+                                "Error al validar '${p.name}': ${errorMessage.take(200)}"
+                            }
+                            Log.e("InspectionDetailActivity", "Primary API failed with non-retryable error: $detailMessage")
+                            handleTerminalPrecheckError(
+                                slot = slot,
+                                inspectionViewId = inspectionViewId,
+                                inspectionViewImageId = inspectionViewImageId,
+                                uploadedPublicUrl = uploadedPublicUrl,
+                                statusLabel = statusLabel,
+                                detailMessage = detailMessage
+                            )
+                            return@launch
+                        } else {
+                            // No fallback API available
+                            Log.e("InspectionDetailActivity", "Primary API failed but no fallback API available")
+                            runOnUiThread {
+                                android.widget.Toast.makeText(
+                                    this@InspectionDetailActivity,
+                                    "Sobrecarga del servidor",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                            }
+                            val detailMessage = "Sobrecarga del servidor en '${p.name}' (sin API alternativa)"
+                            handleTerminalPrecheckError(
+                                slot = slot,
+                                inspectionViewId = inspectionViewId,
+                                inspectionViewImageId = inspectionViewImageId,
+                                uploadedPublicUrl = uploadedPublicUrl,
+                                statusLabel = "Error precheck - servidor",
+                                detailMessage = detailMessage
+                            )
+                            return@launch
+                        }
                     }
                     
-                    if (responseText == null) {
-                        Log.e("InspectionDetailActivity", "Response is null after postJson")
+                    // Verify we have a valid response
+                    if (!primaryApiSucceeded || responseText == null || responseText.isEmpty()) {
+                        Log.e("InspectionDetailActivity", "No valid response after primary/fallback API calls. primaryApiSucceeded=$primaryApiSucceeded, responseText is null=${responseText == null}, isEmpty=${responseText?.isEmpty()}")
                         val detailMessage = "Respuesta vacía al validar '${p.name}'"
                         handleTerminalPrecheckError(
                             slot = slot,

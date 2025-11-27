@@ -13,11 +13,11 @@ import java.util.concurrent.TimeUnit
 object SupabaseClientProvider {
     private val httpClient = OkHttpClient()
     
-    // Cliente con timeout extendido para prechecks (30 segundos)
+    // Cliente con timeout extendido para prechecks (90 segundos)
     private val precheckHttpClient = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(90, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .writeTimeout(90, TimeUnit.SECONDS)
         .build()
     private const val BUCKET = "inspection-images"
     private val json = Json { ignoreUnknownKeys = true }
