@@ -650,7 +650,7 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                 lower == "aprobada" -> Triple("Aprobada", 0xFF4CAF50.toInt(), "✅")
                 lower == "rechazada" -> Triple("Con observaciones", 0xFF1976D2.toInt(), "ℹ️")
                 lower.startsWith("error") -> Triple("Error", 0xFFF44336.toInt(), "❌")
-                else -> Triple("Con observaciones", 0xFFFF9800.toInt(), "⚠️")
+                else -> Triple("Con observaciones", 0xFF1976D2.toInt(), "ℹ️")
             }
 
             val finalText = "$statusEmoji $displayStatus"
