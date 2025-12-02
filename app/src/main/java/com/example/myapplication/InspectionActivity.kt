@@ -155,6 +155,17 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
         Log.d("InspectionActivity", "=== ONPAUSE CALLED ===")
         // Stop continuous polling when leaving this activity
         stopPollingForProgressUpdates()
+        
+        // Dismiss progress dialog if showing
+        asegurarAhoraProgressDialog?.dismiss()
+        asegurarAhoraProgressDialog = null
+    }
+    
+    override fun onDestroy() {
+        super.onDestroy()
+        // Dismiss progress dialog if showing
+        asegurarAhoraProgressDialog?.dismiss()
+        asegurarAhoraProgressDialog = null
     }
 
     private fun updateProcessingFlagsForAllSlots() {
@@ -1235,13 +1246,28 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
         }
     }
     
+    private var asegurarAhoraProgressDialog: android.app.ProgressDialog? = null
+    
     private fun callAsegurarAhoraAPI(inspectionId: Int) {
         launch {
+            var progressDialog: android.app.ProgressDialog? = null
+            
             try {
                 Log.d("InspectionActivity", "Calling asegurar-ahora API with inspection_id: $inspectionId")
                 
                 // Show loading indicator
-                findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.isEnabled = false
+                runOnUiThread {
+                    findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.isEnabled = false
+                    
+                    // Show progress dialog
+                    progressDialog = android.app.ProgressDialog(this@InspectionActivity).apply {
+                        setMessage("Procesando aseguramiento...")
+                        setCancelable(false)
+                        setIndeterminate(true)
+                        show()
+                    }
+                    asegurarAhoraProgressDialog = progressDialog
+                }
                 
                 val apiUrl = "https://irftadijrzslfwwelphb.supabase.co/functions/v1/asegurar-ahora"
                 
@@ -1260,9 +1286,15 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                     }
                 }
                 
+                // Hide progress dialog
+                runOnUiThread {
+                    progressDialog?.dismiss()
+                    asegurarAhoraProgressDialog = null
+                    findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.isEnabled = true
+                }
+                
                 if (response == null || response.isEmpty()) {
                     runOnUiThread {
-                        findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.isEnabled = true
                         Toast.makeText(this@InspectionActivity, "Error al comunicarse con el servidor", Toast.LENGTH_LONG).show()
                     }
                     return@launch
@@ -1277,8 +1309,6 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
                 Log.d("InspectionActivity", "API response - success: $success, message: $message, poliza_url: $polizaUrlFromApi")
                 
                 runOnUiThread {
-                    findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.isEnabled = true
-                    
                     if (success) {
                         // Save poliza URL if provided
                         if (polizaUrlFromApi.isNotEmpty()) {
@@ -1307,6 +1337,8 @@ class InspectionActivity : AppCompatActivity(), CoroutineScope by CoroutineScope
             } catch (e: Exception) {
                 Log.e("InspectionActivity", "Error in callAsegurarAhoraAPI: ${e.message}", e)
                 runOnUiThread {
+                    progressDialog?.dismiss()
+                    asegurarAhoraProgressDialog = null
                     findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_asegurar_ahora)?.isEnabled = true
                     Toast.makeText(this@InspectionActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
                 }
